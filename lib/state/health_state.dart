@@ -1,6 +1,5 @@
-// lib/state/health_state.dart
-import '../models/user_model.dart';
 import '../models/disease.dart';
+import '../models/user_model.dart';
 import '../services/hp_service.dart';
 
 class HealthState {
@@ -17,6 +16,7 @@ class HealthState {
   final int maxHp;
   final int currentHp;
   final int imtDebuff;
+  final int reviveBonus;
 
   const HealthState({
     this.user,
@@ -32,6 +32,7 @@ class HealthState {
     this.maxHp = 100,
     this.currentHp = 100,
     this.imtDebuff = 0,
+    this.reviveBonus = 0,
   });
 
   HealthState copyWith({
@@ -48,6 +49,7 @@ class HealthState {
     int? maxHp,
     int? currentHp,
     int? imtDebuff,
+    int? reviveBonus,
   }) {
     return HealthState(
       user: user ?? this.user,
@@ -63,10 +65,22 @@ class HealthState {
       maxHp: maxHp ?? this.maxHp,
       currentHp: currentHp ?? this.currentHp,
       imtDebuff: imtDebuff ?? this.imtDebuff,
+      reviveBonus: reviveBonus ?? this.reviveBonus,
     );
   }
 
-  // Отсортированные списки
+  List<Disease> get selectedDiseases => allDiseases
+      .where((d) => selectedDiseaseIds.contains(d.id))
+      .toList();
+
+  List<Map<String, dynamic>> get selectedTraumas => allTraumas
+      .where((t) => selectedTraumaIds.contains(t['id'] as int))
+      .toList();
+
+  List<Map<String, dynamic>> get selectedActivities => allActivities
+      .where((a) => selectedActivityIds.contains(a['id'] as int))
+      .toList();
+
   List<Disease> get sortedDiseases {
     final sorted = List<Disease>.from(allDiseases);
     sorted.sort((a, b) => b.hp.compareTo(a.hp));
@@ -75,46 +89,58 @@ class HealthState {
 
   List<Map<String, dynamic>> get sortedTraumas {
     final sorted = List<Map<String, dynamic>>.from(allTraumas);
-    sorted.sort((a, b) => ((b['minus_hp'] as int?) ?? 0).compareTo((a['minus_hp'] as int?) ?? 0));
+    sorted.sort(
+      (a, b) => ((b['minus_hp'] as int?) ?? 0)
+          .compareTo((a['minus_hp'] as int?) ?? 0),
+    );
     return sorted;
   }
 
   List<Map<String, dynamic>> get sortedActivities {
     final sorted = List<Map<String, dynamic>>.from(allActivities);
-    sorted.sort((a, b) => ((b['hp'] as int?) ?? 0).compareTo((a['hp'] as int?) ?? 0));
+    sorted.sort(
+      (a, b) =>
+          ((b['hp'] as int?) ?? 0).compareTo((a['hp'] as int?) ?? 0),
+    );
     return sorted;
+  }
+
+  double systemPercent(String systemId) {
+    return HpService.systemPercent(
+      maxHp: maxHp,
+      systemId: systemId,
+      allDiseases: allDiseases,
+      selectedDiseaseIds: selectedDiseaseIds,
+      diseaseParams: diseaseParams,
+      allTraumas: allTraumas,
+      selectedTraumaIds: selectedTraumaIds,
+      traumaParams: traumaParams,
+    );
   }
 
   static HealthState recalculate(HealthState prev) {
     if (prev.user == null) {
-      return prev.copyWith(currentHp: 100, maxHp: 100, imtDebuff: 0);
+      return prev.copyWith(
+        currentHp: 100,
+        maxHp: 100,
+        imtDebuff: 0,
+      );
     }
 
     final user = prev.user!;
     final maxHp = HpService.calculateMaxHp(user);
     final imtDebuff = HpService.getImtDebuff(user);
 
-    final selectedDiseases = prev.allDiseases
-        .where((d) => prev.selectedDiseaseIds.contains(d.id))
-        .toList();
-
-    final selectedTraumas = prev.allTraumas
-        .where((t) => prev.selectedTraumaIds.contains(t['id'] as int))
-        .toList();
-
-    final selectedActivities = prev.allActivities
-        .where((a) => prev.selectedActivityIds.contains(a['id'] as int))
-        .toList();
-
     final currentHp = HpService.applyEffects(
       maxHp,
       user,
-      selectedDiseases,
+      prev.selectedDiseases,
       prev.diseaseParams,
-      selectedTraumas,
+      prev.selectedTraumas,
       prev.traumaParams,
-      selectedActivities,
+      prev.selectedActivities,
       prev.activityParams,
+      reviveBonus: prev.reviveBonus,
     );
 
     return prev.copyWith(

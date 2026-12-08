@@ -20,3 +20,4 @@ key.properties
 # Secrets
 *.env
 secrets/
+lib/config/ai_secrets.dart

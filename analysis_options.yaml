@@ -7,6 +7,16 @@
 
 # The following line activates a set of recommended lints for Flutter apps,
 # packages, and plugins designed to encourage good coding practices.
+analyzer:
+  exclude:
+    - build/**
+    - android/**
+    - ios/**
+  errors:
+    # Flutter 3.50 предлагает новый material_ui, но весь проект и экосистема
+    # пока используют классический material.dart. Это не ошибка.
+    deprecated_member_use: ignore
+    unnecessary_underscores: ignore
 include: package:flutter_lints/flutter.yaml
 
 linter:

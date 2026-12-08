@@ -1,0 +1,84 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:project_hp/models/ai_models.dart';
+import 'package:project_hp/models/disease.dart';
+import 'package:project_hp/services/catalog_matcher.dart';
+
+void main() {
+  final diseases = [
+    Disease(
+      id: 'J10',
+      name: 'Грипп',
+      hp: 40,
+      system: 'respiratory_system',
+    ),
+    Disease(
+      id: 'I10',
+      name: 'Гипертония',
+      hp: 50,
+      system: 'cardiovascular_system',
+    ),
+  ];
+  final traumas = [
+    {'id': 52, 'name': 'Головная боль', 'minus_hp': 3, 'scale_type': 0},
+    {'id': 32, 'name': 'Ожоги', 'minus_hp': 70, 'scale_type': 1},
+  ];
+  final activities = [
+    {'id': 7, 'name': 'Бег', 'hp': 10},
+    {'id': 1, 'name': 'Прогулка', 'hp': 5},
+  ];
+
+  test('находит симптом по свободному тексту', () {
+    final candidates = CatalogMatcher.find(
+      text: 'Сегодня болит голова',
+      diseases: diseases,
+      traumas: traumas,
+      activities: activities,
+    );
+    expect(candidates.traumas.map((e) => e['name']), contains('Головная боль'));
+  });
+
+  test('находит активность и частоту', () {
+    final suggestions = CatalogMatcher.localSuggestions(
+      text: 'Пробежал 5 км 3 раза за неделю',
+      diseases: diseases,
+      traumas: traumas,
+      activities: activities,
+    );
+    final running = suggestions.firstWhere(
+      (s) => s.name == 'Бег',
+      orElse: () => const AiSuggestion(
+        type: AiSuggestionType.activity,
+        id: '',
+        name: '',
+        param: 0,
+        confidence: 0,
+        reason: '',
+      ),
+    );
+    expect(running.name, 'Бег');
+    expect(running.param, 3);
+  });
+
+  test('локальный поиск не ставит диагноз без слова «диагноз»', () {
+    final suggestions = CatalogMatcher.localSuggestions(
+      text: 'Кажется, у меня грипп',
+      diseases: diseases,
+      traumas: traumas,
+      activities: activities,
+    );
+    expect(suggestions.any((s) => s.type == AiSuggestionType.disease), isFalse);
+  });
+
+  test('локальный поиск предлагает болезнь при явном диагнозе', () {
+    final suggestions = CatalogMatcher.localSuggestions(
+      text: 'Врач сказал диагноз: грипп',
+      diseases: diseases,
+      traumas: traumas,
+      activities: activities,
+    );
+    expect(
+      suggestions.any((s) => s.type == AiSuggestionType.disease),
+      isTrue,
+    );
+  });
+}

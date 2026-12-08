@@ -1,22 +1,41 @@
-import 'package:riverpod_annotation/riverpod_annotation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../services/user_service.dart';
 
-part 'diseases_provider.g.dart';
+final selectedDiseasesProvider =
+    AsyncNotifierProvider<SelectedDiseases, List<String>>(SelectedDiseases.new);
 
-@Riverpod(keepAlive: true)
-class SelectedDiseases extends _$SelectedDiseases {
+class SelectedDiseases extends AsyncNotifier<List<String>> {
   @override
-  Future<List<String>> build() async => UserService.getDiseases();
+  Future<List<String>> build() => UserService.getDiseases();
 
   Future<void> toggle(String id, {double? param}) async {
     final current = await future;
     if (current.contains(id)) {
-      current.remove(id);
-      await UserService.removeDiseaseParam(id);
+      await deselect(id);
     } else {
-      current.add(id);
-      if (param != null) await UserService.saveDiseaseParam(id, param);
+      await select(id, param: param ?? 1);
     }
+  }
+
+  Future<void> select(String id, {double param = 1}) async {
+    final current = List<String>.from(await future);
+    if (!current.contains(id)) current.add(id);
+    await UserService.saveDiseaseParam(id, param);
+    await UserService.saveDiseases(current);
+    state = AsyncValue.data(current);
+  }
+
+  Future<void> updateParam(String id, double param) async {
+    final current = List<String>.from(await future);
+    if (!current.contains(id)) return;
+    await UserService.saveDiseaseParam(id, param);
+    state = AsyncValue.data(List<String>.from(current));
+  }
+
+  Future<void> deselect(String id) async {
+    final current = List<String>.from(await future)..remove(id);
+    await UserService.removeDiseaseParam(id);
     await UserService.saveDiseases(current);
     state = AsyncValue.data(current);
   }

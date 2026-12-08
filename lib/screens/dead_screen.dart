@@ -1,34 +1,39 @@
 import 'package:flutter/material.dart';
 
+import '../services/emergency_service.dart';
+import '../theme/app_theme.dart';
+import '../widgets/glass.dart';
+
 class DeadScreen extends StatefulWidget {
-  const DeadScreen({super.key});
+  final bool canCall;
+
+  const DeadScreen({super.key, this.canCall = false});
 
   @override
   State<DeadScreen> createState() => _DeadScreenState();
 }
 
-class _DeadScreenState extends State<DeadScreen> with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _fadeAnimation;
-  late Animation<double> _scaleAnimation;
+class _DeadScreenState extends State<DeadScreen>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _fade;
+  late final Animation<double> _scale;
 
   @override
   void initState() {
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 2500),
+      duration: const Duration(milliseconds: 1100),
     );
-    _fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
+    _fade = CurvedAnimation(
+      parent: _controller,
+      curve: const Interval(0, 0.7, curve: Curves.easeOut),
+    );
+    _scale = Tween<double>(begin: 0.9, end: 1.0).animate(
       CurvedAnimation(
         parent: _controller,
-        curve: const Interval(0.0, 0.6, curve: Curves.easeOut),
-      ),
-    );
-    _scaleAnimation = Tween<double>(begin: 1.5, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: const Interval(0.0, 0.6, curve: Curves.easeOut),
+        curve: const Interval(0, 0.7, curve: Curves.easeOutBack),
       ),
     );
     _controller.forward();
@@ -43,116 +48,149 @@ class _DeadScreenState extends State<DeadScreen> with SingleTickerProviderStateM
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.black,
+      backgroundColor: const Color(0xFF07060A),
       body: Stack(
+        fit: StackFit.expand,
         children: [
-          // Тёмный фон с тусклым красным свечением
-          Center(
-            child: Container(
-              width: 300,
-              height: 300,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.red.shade900.withOpacity(0.4),
-                    blurRadius: 100,
-                    spreadRadius: 50,
-                  ),
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: RadialGradient(
+                center: Alignment(0, -0.2),
+                radius: 1.1,
+                colors: [
+                  Color(0xFF3B0A12),
+                  Color(0xFF12070B),
+                  Color(0xFF07060A),
                 ],
               ),
             ),
           ),
-
-          // Декоративные красные линии по бокам
-          Positioned(
-            top: 0,
-            bottom: 0,
-            left: 20,
-            child: Container(width: 1, color: Colors.red.shade900.withOpacity(0.3)),
+          Align(
+            alignment: Alignment.topCenter,
+            child: Container(
+              height: 280,
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  colors: [
+                    AppPalette.danger.withValues(alpha: 0.28),
+                    Colors.transparent,
+                  ],
+                ),
+              ),
+            ),
           ),
-          Positioned(
-            top: 0,
-            bottom: 0,
-            right: 20,
-            child: Container(width: 1, color: Colors.red.shade900.withOpacity(0.3)),
-          ),
-          Positioned(
-            top: 40,
-            left: 40,
-            right: 40,
-            child: Container(height: 1, color: Colors.red.shade900.withOpacity(0.2)),
-          ),
-          Positioned(
-            bottom: 120,
-            left: 40,
-            right: 40,
-            child: Container(height: 1, color: Colors.red.shade900.withOpacity(0.2)),
-          ),
-
-          // Основной контент
-          Center(
-            child: AnimatedBuilder(
-              animation: _controller,
-              builder: (context, child) {
-                return Opacity(
-                  opacity: _fadeAnimation.value,
-                  child: Transform.scale(
-                    scale: _scaleAnimation.value,
+          SafeArea(
+            child: Center(
+              child: AnimatedBuilder(
+                animation: _controller,
+                builder: (context, child) {
+                  return Opacity(
+                    opacity: _fade.value,
+                    child: Transform.scale(
+                      scale: _scale.value,
+                      child: child,
+                    ),
+                  );
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: GlassContainer(
+                    strong: true,
+                    tint: const Color(0xFF2A0E16),
+                    padding: const EdgeInsets.fromLTRB(24, 30, 24, 24),
+                    borderRadius: BorderRadius.circular(34),
                     child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
+                      mainAxisSize: MainAxisSize.min,
                       children: [
+                        Container(
+                          width: 84,
+                          height: 84,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: const LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [
+                                AppPalette.danger,
+                                Color(0xFF8B1E3F),
+                              ],
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: AppPalette.danger.withValues(alpha: 0.4),
+                                blurRadius: 40,
+                                spreadRadius: 4,
+                              ),
+                            ],
+                          ),
+                          child: const Icon(
+                            Icons.favorite_border_rounded,
+                            color: Colors.white,
+                            size: 38,
+                          ),
+                        ),
+                        const SizedBox(height: 24),
                         const Text(
-                          'YOU DIED',
+                          'ТЫ НА НУЛЕ',
+                          textAlign: TextAlign.center,
                           style: TextStyle(
-                            color: Color(0xFF8B0000),
-                            fontSize: 48,
+                            color: Color(0xFFFF8FA3),
+                            fontSize: 30,
                             fontWeight: FontWeight.w900,
-                            letterSpacing: 8,
-                            fontFamily: 'Serif',
+                            letterSpacing: 4,
                           ),
                         ),
-                        const SizedBox(height: 40),
-                        Icon(
-                          Icons.local_fire_department,
-                          color: Colors.red.shade700,
-                          size: 60,
-                        ),
-                        const SizedBox(height: 20),
+                        const SizedBox(height: 10),
                         Text(
-                          'Но надежда ещё не угасла...',
+                          'HP упал до минимума. Это не приговор — '
+                          'можно восстановиться и продолжить вести дневник.',
+                          textAlign: TextAlign.center,
                           style: TextStyle(
-                            color: Colors.grey.shade500,
+                            color: Colors.white.withValues(alpha: 0.62),
                             fontSize: 14,
-                            fontStyle: FontStyle.italic,
+                            height: 1.45,
                           ),
                         ),
-                        const SizedBox(height: 50),
-                        ElevatedButton.icon(
-                          onPressed: () => Navigator.pop(context, true),
-                          icon: const Icon(Icons.local_fire_department, color: Colors.white),
-                          label: const Text(
-                            'ВОСКРЕСНУТЬ',
-                            style: TextStyle(
-                              color: Colors.white,
-                              letterSpacing: 3,
-                              fontWeight: FontWeight.bold,
+                        const SizedBox(height: 26),
+                        SizedBox(
+                          width: double.infinity,
+                          child: GlassButton(
+                            label: 'Восстановиться',
+                            icon: Icons.bolt_rounded,
+                            color: AppPalette.pink,
+                            onTap: () => Navigator.pop(context, true),
+                          ),
+                        ),
+                        if (widget.canCall) ...[
+                          const SizedBox(height: 10),
+                          SizedBox(
+                            width: double.infinity,
+                            child: GlassButton(
+                              label: 'Позвонить в больницу',
+                              icon: Icons.phone_rounded,
+                              secondary: true,
+                              onTap: () async {
+                                await EmergencyService.makeEmergencyCall();
+                              },
                             ),
                           ),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF4A0000),
-                            padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 16),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(4),
-                              side: BorderSide(color: Colors.red.shade800, width: 1),
+                        ],
+                        const SizedBox(height: 12),
+                        TextButton(
+                          onPressed: () => Navigator.pop(context),
+                          child: Text(
+                            'Остаться на экране',
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.45),
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                         ),
                       ],
                     ),
                   ),
-                );
-              },
+                ),
+              ),
             ),
           ),
         ],

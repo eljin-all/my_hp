@@ -1,101 +1,89 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../services/emergency_service.dart';
-import '../providers/hp_persistence_provider.dart';
-import '../screens/dead_screen.dart';
-import '../screens/main_screen.dart';
 
-final criticalStateProvider = StateNotifierProvider<CriticalStateNotifier, int?>((ref) {
+import '../screens/dead_screen.dart';
+import '../services/emergency_service.dart';
+import '../services/user_service.dart';
+import '../state/health_state.dart';
+import 'emergency_provider.dart';
+import 'health_state_provider.dart';
+
+final criticalStateProvider =
+    StateNotifierProvider<CriticalStateNotifier, int?>((ref) {
   return CriticalStateNotifier(ref);
 });
 
 class CriticalStateNotifier extends StateNotifier<int?> {
-  final Ref _ref;
-
   CriticalStateNotifier(this._ref) : super(null);
 
-  bool _isDialogShowing = false;
-  bool _canShowDialog = true;
+  final Ref _ref;
+  bool _dialogOpen = false;
+  bool _deathScreenOpen = false;
+  int? _lastCallHp;
 
-  void resetDialog() {
-    _canShowDialog = true;
-  }
+  Future<void> checkAndShowIfNeeded(
+    BuildContext context,
+    HealthState state,
+    EmergencySettings settings,
+  ) async {
+    if (!context.mounted) return;
 
-  Future<void> checkAndShowIfNeeded(BuildContext context, int currentHp) async {
-    if (_isDialogShowing || !_canShowDialog) return;
-
-    if (currentHp == 1) {
-      _isDialogShowing = true;
-      _canShowDialog = false;
-
-      final callEnabled = await EmergencyService.isCallEnabled();
-      final phone = await EmergencyService.getPhoneNumber();
-      final canCall = callEnabled && phone.isNotEmpty;
-
-      final result = await showDialog<String>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Критическое состояние'),
-          content: const Text('Ваше здоровье на минимальном уровне.\nЖивы ли вы?'),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, 'no'), child: const Text('Нет')),
-            TextButton(onPressed: () => Navigator.pop(ctx, 'yes'), child: const Text('Да')),
-            if (canCall)
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, 'call'),
-                style: TextButton.styleFrom(foregroundColor: Colors.red),
-                child: const Text('Позвонить в больницу'),
-              ),
-          ],
+    if (state.currentHp == 1) {
+      if (_deathScreenOpen || _dialogOpen) return;
+      _deathScreenOpen = true;
+      final revived = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          builder: (_) => DeadScreen(
+            canCall: settings.enabled && settings.phone.isNotEmpty,
+          ),
         ),
       );
-      _isDialogShowing = false;
-
-      if (result == 'no') {
-        if (context.mounted) {
-          final revived = await Navigator.push<bool>(
-            context,
-            MaterialPageRoute(builder: (_) => const DeadScreen()),
-          );
-          if (revived == true && context.mounted) {
-            _ref.read(hpPersistenceProvider.notifier).save(10);
-            Navigator.of(context).pushAndRemoveUntil(
-              MaterialPageRoute(builder: (_) => const MainScreen()),
-                  (route) => false,
-            );
-          }
-        }
-      } else if (result == 'call') {
-        await EmergencyService.makeEmergencyCall();
+      _deathScreenOpen = false;
+      if (revived == true) {
+        await UserService.saveReviveBonus(10);
+        _lastCallHp = null;
+        _ref.invalidate(healthStateProvider);
       }
       return;
     }
 
-    final threshold = await EmergencyService.getThreshold();
-    final callEnabled = await EmergencyService.isCallEnabled();
-    if (currentHp <= threshold && callEnabled) {
-      _isDialogShowing = true;
-      _canShowDialog = false;
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Критическое состояние!'),
-          content: Text('Ваше здоровье на критическом уровне.\nПозвонить в больницу?'),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Нет')),
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              style: TextButton.styleFrom(foregroundColor: Colors.red),
-              child: const Text('Позвонить'),
-            ),
-          ],
-        ),
-      );
-      _isDialogShowing = false;
+    final canWarn = settings.enabled &&
+        settings.phone.isNotEmpty &&
+        state.currentHp <= settings.threshold;
 
-      if (confirmed == true) {
-        await EmergencyService.makeEmergencyCall();
-      }
+    if (!canWarn) {
+      _lastCallHp = null;
+      return;
+    }
+
+    if (_dialogOpen || _lastCallHp == state.currentHp) return;
+    _lastCallHp = state.currentHp;
+    _dialogOpen = true;
+
+    final call = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('HP ниже вашего порога'),
+        content: Text(
+          'Сейчас ${state.currentHp} из ${state.maxHp} HP. '
+          'Позвонить в больницу?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Не сейчас'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            child: const Text('Позвонить'),
+          ),
+        ],
+      ),
+    );
+    _dialogOpen = false;
+    if (call == true) {
+      await EmergencyService.makeEmergencyCall();
     }
   }
 }

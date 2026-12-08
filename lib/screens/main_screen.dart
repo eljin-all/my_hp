@@ -1,13 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../providers/health_state_provider.dart';
-import '../providers/hp_persistence_provider.dart';
+
 import '../providers/critical_state_provider.dart';
+import '../providers/emergency_provider.dart';
+import '../providers/health_state_provider.dart';
+import '../providers/hp_history_provider.dart';
 import '../widgets/bottom_nav.dart';
+import '../widgets/glass.dart';
+import 'ai_assistant_screen.dart';
 import 'home_tab.dart';
 import 'profile_screen.dart';
-import 'systems_list_screen.dart';
 import 'state_screen.dart';
+import 'systems_list_screen.dart';
 
 class MainScreen extends ConsumerStatefulWidget {
   const MainScreen({super.key});
@@ -17,84 +21,71 @@ class MainScreen extends ConsumerStatefulWidget {
 }
 
 class _MainScreenState extends ConsumerState<MainScreen>
-    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+    with WidgetsBindingObserver {
   int _currentIndex = 0;
-  late final AnimationController _animController;
-  late final Animation<double> _fadeAnimation;
-
-  final List<Widget> _pages = [
-    const HomeTab(),
-    const SystemsListScreen(),
-    const StateScreen(),
-    const ProfileScreen(),
-  ];
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-
-    _animController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 250),
-    );
-    _fadeAnimation = CurvedAnimation(parent: _animController, curve: Curves.easeInOut);
-
-    ref.listenManual(healthStateProvider, (prev, next) {
-      next.whenData((state) {
-        ref.read(hpPersistenceProvider.notifier).save(state.currentHp);
-        ref.read(criticalStateProvider.notifier).resetDialog();
-        ref.read(criticalStateProvider.notifier).checkAndShowIfNeeded(context, state.currentHp);
-      });
-    });
-
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final healthState = ref.read(healthStateProvider).valueOrNull;
-      if (healthState != null) {
-        ref.read(criticalStateProvider.notifier).resetDialog();
-        ref.read(criticalStateProvider.notifier).checkAndShowIfNeeded(context, healthState.currentHp);
-      }
+      _saveHpAndCheck();
     });
-
-    _animController.forward();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _animController.dispose();
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      final healthState = ref.read(healthStateProvider).valueOrNull;
-      if (healthState != null) {
-        ref.read(criticalStateProvider.notifier).resetDialog();
-        ref.read(criticalStateProvider.notifier).checkAndShowIfNeeded(context, healthState.currentHp);
-      }
+      _saveHpAndCheck();
     }
   }
 
-  void _onTabTapped(int index) {
-    if (index == _currentIndex) return;
-    setState(() => _currentIndex = index);
-    _animController.reset();
-    _animController.forward();
+  Future<void> _saveHpAndCheck() async {
+    final health = ref.read(healthStateProvider).valueOrNull;
+    if (health == null) return;
+    await ref.read(hpHistoryProvider.notifier).addRecord(health.currentHp);
+    final settings = ref.read(emergencySettingsProvider).valueOrNull;
+    if (settings != null && mounted) {
+      await ref
+          .read(criticalStateProvider.notifier)
+          .checkAndShowIfNeeded(context, health, settings);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: FadeTransition(
-        opacity: _fadeAnimation,
-        child: _pages[_currentIndex],
+    ref.listen(healthStateProvider, (_, __) {
+      _saveHpAndCheck();
+    });
+    ref.listen(emergencySettingsProvider, (_, __) {
+      _saveHpAndCheck();
+    });
+
+    final pages = <Widget>[
+      HomeTab(
+        onOpenAi: () => setState(() => _currentIndex = 2),
+        onOpenProfile: () => setState(() => _currentIndex = 4),
+      ),
+      const SystemsListScreen(),
+      const AiAssistantScreen(),
+      const StateScreen(),
+      const ProfileScreen(),
+    ];
+
+    return GlassScaffold(
+      body: IndexedStack(
+        index: _currentIndex,
+        children: pages,
       ),
       bottomNavigationBar: BottomNav(
         currentIndex: _currentIndex,
-        onTap: _onTabTapped,
+        onTap: (index) => setState(() => _currentIndex = index),
       ),
     );
   }

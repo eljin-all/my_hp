@@ -1,20 +1,17 @@
-import 'package:riverpod_annotation/riverpod_annotation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../models/disease.dart';
 import '../services/disease_service.dart';
 
-part 'reference_data_provider.g.dart';
-
-@Riverpod(keepAlive: true)
-Future<List<Disease>> allDiseases(AllDiseasesRef ref, {required String gender}) async {
+final allDiseasesProvider =
+    FutureProvider.family<List<Disease>, String>((ref, gender) {
   return DiseaseService.loadDiseases(gender: gender);
-}
+});
 
-@Riverpod(keepAlive: true)
-Future<List<Map<String, dynamic>>> allTraumas(AllTraumasRef ref) async {
+final allTraumasProvider = FutureProvider<List<Map<String, dynamic>>>((ref) {
   return DiseaseService.loadTraumas();
-}
+});
 
-@Riverpod(keepAlive: true)
-Future<List<Map<String, dynamic>>> allActivities(AllActivitiesRef ref) async {
+final allActivitiesProvider = FutureProvider<List<Map<String, dynamic>>>((ref) {
   return DiseaseService.loadActivities();
-}
+});

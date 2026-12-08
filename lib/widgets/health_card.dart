@@ -1,338 +1,276 @@
-// widgets/health_card.dart
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../state/health_state.dart';
-import '../providers/health_state_provider.dart';
-import '../providers/diseases_provider.dart';
-import '../providers/selected_traumas_provider.dart';
-import '../providers/selected_activities_provider.dart';
-import '../models/disease.dart';
-import '../services/hp_service.dart';
 
-class HealthCard extends ConsumerStatefulWidget {
-  const HealthCard({super.key});
+import '../providers/health_state_provider.dart';
+import '../services/hp_service.dart';
+import '../state/health_state.dart';
+import '../theme/app_theme.dart';
+import '../utils/plural.dart';
+import 'glass.dart';
+import 'hp_ring.dart';
+
+class HealthCard extends ConsumerWidget {
+  final VoidCallback? onLogDay;
+
+  const HealthCard({super.key, this.onLogDay});
 
   @override
-  ConsumerState<HealthCard> createState() => _HealthCardState();
+  Widget build(BuildContext context, WidgetRef ref) {
+    final healthAsync = ref.watch(healthStateProvider);
+
+    return healthAsync.when(
+      loading: () => const _HealthSkeleton(),
+      error: (error, _) => GlassContainer(
+        child: Text('Не удалось рассчитать HP: $error'),
+      ),
+      data: (state) => _HealthContent(state: state, onLogDay: onLogDay),
+    );
+  }
 }
 
-class _HealthCardState extends ConsumerState<HealthCard> {
-  HealthState? _lastState;
-  int? _lastHp;
+class _HealthContent extends StatelessWidget {
+  final HealthState state;
+  final VoidCallback? onLogDay;
 
-  Future<bool> _showDeleteConfirmation(BuildContext context, String itemName) async {
-    final result = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Подтверждение'),
-        content: Text('Удалить "$itemName"?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Отмена'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error),
-            child: const Text('Удалить'),
-          ),
-        ],
-      ),
-    );
-    return result ?? false;
-  }
+  const _HealthContent({required this.state, this.onLogDay});
 
   @override
   Widget build(BuildContext context) {
-    final healthStateAsync = ref.watch(healthStateProvider);
-
-    ref.listen(healthStateProvider, (prev, next) {
-      next.whenData((state) => _lastState = state);
-    });
-
-    if (healthStateAsync.isLoading && _lastState != null) {
-      return _buildContent(context, ref, _lastState!);
-    }
-    if (healthStateAsync.hasError && _lastState != null) {
-      return _buildContent(context, ref, _lastState!);
-    }
-
-    return healthStateAsync.when(
-      data: (state) {
-        _lastState = state;
-        return _buildContent(context, ref, state);
-      },
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (err, _) => Center(child: Text('Ошибка: $err')),
-    );
-  }
-
-  Widget _buildContent(BuildContext context, WidgetRef ref, HealthState state) {
     final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
+    final user = state.user;
+    final status = HpService.statusLabel(state.currentHp, state.maxHp);
+    final percent = state.maxHp <= 0 ? 0.0 : state.currentHp / state.maxHp;
 
-    final currentHp = ref.watch(healthStateProvider.select(
-          (s) => s.whenOrNull(data: (d) => d.currentHp) ?? 0,
-    ));
-    final maxHp = ref.watch(healthStateProvider.select(
-          (s) => s.whenOrNull(data: (d) => d.maxHp) ?? 100,
-    ));
-    final imtDebuff = ref.watch(healthStateProvider.select(
-          (s) => s.whenOrNull(data: (d) => d.imtDebuff) ?? 0,
-    ));
-    final ageDebuff = ref.watch(healthStateProvider.select(
-          (s) => s.whenOrNull(data: (d) => d.user != null ? HpService.getAgeDebuff(d.user!) : 0) ?? 0,
-    ));
-
-    final animatedHpText = TweenAnimationBuilder<int>(
-      tween: IntTween(begin: _lastHp ?? currentHp, end: currentHp),
-      duration: const Duration(milliseconds: 800),
-      curve: Curves.easeOutCubic,
-      builder: (context, value, _) {
-        return Text(
-          "$value / $maxHp",
-          style: theme.textTheme.headlineSmall?.copyWith(
-            fontWeight: FontWeight.bold,
-            color: value <= 30 ? colorScheme.error : colorScheme.onSurface,
-          ),
-        );
-      },
-    );
-    _lastHp = currentHp;
-
-    final selectedDiseases = state.sortedDiseases
-        .where((d) => state.selectedDiseaseIds.contains(d.id))
-        .toList();
-    final selectedTraumas = state.sortedTraumas
-        .where((t) => state.selectedTraumaIds.contains(t['id'] as int))
-        .toList();
-    final selectedActivities = state.sortedActivities
-        .where((a) => state.selectedActivityIds.contains(a['id'] as int))
-        .toList();
-
-    Widget singleRow(String title, String text) {
-      return Padding(
-        padding: const EdgeInsets.only(bottom: 4),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              "$title ",
-              style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
-            ),
-            Expanded(
-              child: Text(
-                text,
-                style: theme.textTheme.bodyMedium,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    Widget listSection(String title, List<Widget> items) {
-      return Column(
+    return GlassContainer(
+      padding: const EdgeInsets.all(20),
+      borderRadius: BorderRadius.circular(34),
+      strong: true,
+      tint: percent <= 0.4
+          ? AppPalette.danger
+          : percent <= 0.7
+              ? AppPalette.amber
+              : AppPalette.primary,
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            title,
-            style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 4),
-          if (items.isEmpty)
-            Padding(
-              padding: const EdgeInsets.only(left: 4),
-              child: Text(
-                "Нет",
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colorScheme.onSurface.withOpacity(0.6),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: percent <= 0.4
+                                ? AppPalette.danger
+                                : percent <= 0.7
+                                    ? AppPalette.amber
+                                    : AppPalette.mint,
+                            boxShadow: [
+                              BoxShadow(
+                                color: (percent <= 0.4
+                                        ? AppPalette.danger
+                                        : percent <= 0.7
+                                            ? AppPalette.amber
+                                            : AppPalette.mint)
+                                    .withValues(alpha: 0.5),
+                                blurRadius: 10,
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          status,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: theme.colorScheme.onSurface
+                                .withValues(alpha: 0.62),
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      user == null ? 'Твой HP' : 'Привет, ${user.name}',
+                      style: theme.textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.7,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      user == null
+                          ? 'Заполни профиль, чтобы начать'
+                          : '${user.age} лет · ИМТ ${user.bmi.toStringAsFixed(1)}',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurface
+                            .withValues(alpha: 0.55),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            )
-          else
-            AnimatedSwitcher(
-              duration: const Duration(milliseconds: 300),
-              switchInCurve: Curves.easeOut,
-              switchOutCurve: Curves.easeIn,
-              child: Column(
-                key: ValueKey(items.map((e) => e.key).join()),
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: items,
+              HpRing(
+                currentHp: state.currentHp,
+                maxHp: state.maxHp,
+                size: 136,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TweenAnimationBuilder<int>(
+                      tween: IntTween(begin: 0, end: state.currentHp),
+                      duration: const Duration(milliseconds: 900),
+                      curve: Curves.easeOutCubic,
+                      builder: (context, value, _) {
+                        return Text(
+                          '$value',
+                          style: theme.textTheme.displaySmall?.copyWith(
+                            fontWeight: FontWeight.w900,
+                            height: 1,
+                            letterSpacing: -2,
+                          ),
+                        );
+                      },
+                    ),
+                    Text(
+                      'из ${state.maxHp}',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: theme.colorScheme.onSurface
+                            .withValues(alpha: 0.5),
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-        ],
-      );
-    }
-
-    final content = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Row(
-          children: [
-            Image.asset(
-              'assets/ui/voxel_heart.png',
-              width: 28,
-              height: 28,
-            ),
-            const SizedBox(width: 10),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text("Общее состояние", style: theme.textTheme.bodyMedium),
-                animatedHpText,
-              ],
+            ],
+          ),
+          const SizedBox(height: 18),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              GlassPill(
+                label: pluralRu(
+                  state.selectedDiseases.length,
+                  'болезнь',
+                  'болезни',
+                  'болезней',
+                ),
+                icon: Icons.medical_information_rounded,
+              ),
+              GlassPill(
+                label: pluralRu(
+                  state.selectedTraumas.length,
+                  'симптом',
+                  'симптома',
+                  'симптомов',
+                ),
+                icon: Icons.healing_rounded,
+              ),
+              GlassPill(
+                label: pluralRu(
+                  state.selectedActivities.length,
+                  'активность',
+                  'активности',
+                  'активностей',
+                ),
+                icon: Icons.directions_run_rounded,
+              ),
+              if (state.reviveBonus > 0)
+                GlassPill(
+                  label: 'восстановление +${state.reviveBonus}',
+                  icon: Icons.bolt_rounded,
+                  color: AppPalette.mint,
+                ),
+            ],
+          ),
+          if (onLogDay != null) ...[
+            const SizedBox(height: 18),
+            SizedBox(
+              width: double.infinity,
+              child: GlassButton(
+                label: 'Записать день',
+                icon: Icons.add_rounded,
+                onTap: onLogDay,
+              ),
             ),
           ],
-        ),
-        const SizedBox(height: 12),
-
-        if (ageDebuff > 0) ...[
-          singleRow("Возраст:", "Снижение из-за возраста (-$ageDebuff)"),
-          const SizedBox(height: 4),
         ],
-
-        if (imtDebuff > 0) ...[
-          singleRow("Штраф ИМТ:", "Отклонение массы тела (-$imtDebuff)"),
-          const SizedBox(height: 4),
-        ],
-
-        const SizedBox(height: 4),
-
-        listSection(
-          "Болезни:",
-          selectedDiseases.map((d) {
-            final p = state.diseaseParams[d.id] ?? 1;
-            final effect = HpService.calculateDiseaseEffect(d, p).round();
-            return Row(
-              key: ValueKey(d.id),
-              children: [
-                Expanded(
-                  child: Text(
-                    "${d.name} (-$effect)",
-                    style: theme.textTheme.bodyMedium,
-                    overflow: TextOverflow.ellipsis,
-                    maxLines: 1,
-                  ),
-                ),
-                SizedBox(
-                  width: 24,
-                  height: 24,
-                  child: IconButton(
-                    icon: Icon(Icons.close, size: 18, color: colorScheme.error),
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(),
-                    onPressed: () async {
-                      final confirmed = await _showDeleteConfirmation(context, d.name);
-                      if (confirmed) {
-                        ref.read(selectedDiseasesProvider.notifier).toggle(d.id);
-                      }
-                    },
-                  ),
-                ),
-              ],
-            );
-          }).toList(),
-        ),
-        const SizedBox(height: 8),
-
-        listSection(
-          "Травмы:",
-          selectedTraumas.map((t) {
-            final id = t['id'] as int;
-            final p = state.traumaParams[id] ?? 1;
-            final effect = HpService.calculateTraumaEffect(t, p).round();
-            return Row(
-              key: ValueKey(id),
-              children: [
-                Expanded(
-                  child: Text(
-                    "${t['name']} (-$effect)",
-                    style: theme.textTheme.bodyMedium,
-                    overflow: TextOverflow.ellipsis,
-                    maxLines: 1,
-                  ),
-                ),
-                SizedBox(
-                  width: 24,
-                  height: 24,
-                  child: IconButton(
-                    icon: Icon(Icons.close, size: 18, color: colorScheme.error),
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(),
-                    onPressed: () async {
-                      final confirmed = await _showDeleteConfirmation(context, t['name']);
-                      if (confirmed) {
-                        ref.read(selectedTraumasProvider.notifier).toggle(id);
-                      }
-                    },
-                  ),
-                ),
-              ],
-            );
-          }).toList(),
-        ),
-        const SizedBox(height: 8),
-
-        listSection(
-          "Активности:",
-          selectedActivities.map((a) {
-            final id = a['id'] as int;
-            final p = state.activityParams[id] ?? 1;
-            final effect = HpService.calculateActivityEffect(a, p).round();
-            return Row(
-              key: ValueKey(id),
-              children: [
-                Expanded(
-                  child: Text(
-                    "${a['name']} (+$effect)",
-                    style: theme.textTheme.bodyMedium,
-                    overflow: TextOverflow.ellipsis,
-                    maxLines: 1,
-                  ),
-                ),
-                SizedBox(
-                  width: 24,
-                  height: 24,
-                  child: IconButton(
-                    icon: Icon(Icons.close, size: 18, color: colorScheme.primary),
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(),
-                    onPressed: () async {
-                      final confirmed = await _showDeleteConfirmation(context, a['name']);
-                      if (confirmed) {
-                        ref.read(selectedActivitiesProvider.notifier).toggle(id);
-                      }
-                    },
-                  ),
-                ),
-              ],
-            );
-          }).toList(),
-        ),
-      ],
-    );
-
-    return Container(
-      padding: const EdgeInsets.all(14),
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.of(context).size.height * 0.5,
       ),
-      decoration: BoxDecoration(
-        color: colorScheme.surface,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
+    );
+  }
+}
+
+class _HealthSkeleton extends StatelessWidget {
+  const _HealthSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return GlassContainer(
+      borderRadius: BorderRadius.circular(34),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 120,
+            height: 14,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.35),
+              borderRadius: BorderRadius.circular(20),
+            ),
+          ),
+          const SizedBox(height: 18),
+          Container(
+            width: 210,
+            height: 34,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.28),
+              borderRadius: BorderRadius.circular(20),
+            ),
+          ),
+          const SizedBox(height: 28),
+          Row(
+            children: [
+              Container(
+                width: 110,
+                height: 110,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.white.withValues(alpha: 0.22),
+                ),
+              ),
+              const SizedBox(width: 24),
+              Expanded(
+                child: Column(
+                  children: [
+                    Container(
+                      height: 12,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.25),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Container(
+                      height: 12,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ],
-      ),
-      child: SingleChildScrollView(
-        child: content,
       ),
     );
   }

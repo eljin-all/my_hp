@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import 'hp_chart_painter.dart';
 
 class InteractiveHpChart extends StatefulWidget {
@@ -23,71 +24,88 @@ class _InteractiveHpChartState extends State<InteractiveHpChart> {
   int? _hoveredIndex;
 
   @override
+  void didUpdateWidget(covariant InteractiveHpChart oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.history != widget.history &&
+        (_hoveredIndex ?? 0) >= widget.history.length) {
+      _hoveredIndex = null;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     if (widget.history.length < 2) {
-      return const Center(child: Text("Недостаточно данных"));
+      return Center(
+        child: Text(
+          'Добавь ещё одну запись, чтобы увидеть динамику',
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: Theme.of(context)
+                    .colorScheme
+                    .onSurface
+                    .withValues(alpha: 0.55),
+              ),
+          textAlign: TextAlign.center,
+        ),
+      );
     }
 
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
-    return GestureDetector(
-      onTapUp: (details) => _handleTap(details.localPosition),
-      child: Container(
-        decoration: BoxDecoration(
-          color: colorScheme.surface,
-          borderRadius: BorderRadius.circular(16),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.05),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        padding: const EdgeInsets.all(12),
-        child: CustomPaint(
-          painter: HpChartPainter(
-            history: widget.history,
-            currentHp: widget.currentHp,
-            maxHp: widget.maxHp,
-            hoveredIndex: _hoveredIndex,
-            lineColor: colorScheme.error, // красный из темы
-            pointColor: colorScheme.error,
-            gridColor: colorScheme.onSurface.withOpacity(0.3),
-            textColor: colorScheme.onSurface.withOpacity(0.6),
-            fillGradientColors: [
-              colorScheme.error.withOpacity(0.2),
-              colorScheme.error.withOpacity(0.0),
-            ],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return GestureDetector(
+          onTapUp: (details) => _handleTap(
+            details.localPosition,
+            constraints.biggest,
           ),
-          child: Container(),
-        ),
-      ),
+          child: CustomPaint(
+            painter: HpChartPainter(
+              history: widget.history,
+              currentHp: widget.currentHp,
+              maxHp: widget.maxHp,
+              hoveredIndex: _hoveredIndex,
+              lineColor: colorScheme.primary,
+              pointColor: colorScheme.primary,
+              gridColor: colorScheme.onSurface,
+              textColor: colorScheme.onSurface,
+              fillGradientColors: [
+                colorScheme.primary.withValues(alpha: 0.22),
+                colorScheme.primary.withValues(alpha: 0.02),
+              ],
+            ),
+            child: const SizedBox.expand(),
+          ),
+        );
+      },
     );
   }
 
-  void _handleTap(Offset localPosition) {
-    final size = context.size;
-    if (size == null) return;
-
-    const paddingLeft = 50.0;
-    const paddingRight = 20.0;
+  void _handleTap(Offset localPosition, Size size) {
+    const paddingLeft = 38.0;
+    const paddingRight = 12.0;
     final chartWidth = size.width - paddingLeft - paddingRight;
+    if (chartWidth <= 0) return;
 
-    final times = widget.history.map((e) => DateTime.parse(e['time'])).toList();
+    final times = widget.history
+        .map((e) => DateTime.tryParse(e['time'] as String? ?? ''))
+        .whereType<DateTime>()
+        .toList();
+    if (times.length != widget.history.length || times.length < 2) return;
+
     final minTime = times.first.millisecondsSinceEpoch;
     final maxTime = times.last.millisecondsSinceEpoch;
     final timeRange = (maxTime - minTime).toDouble();
+    if (timeRange <= 0) return;
 
     int? closestIndex;
-    double minDistance = double.infinity;
+    var minDistance = double.infinity;
 
-    for (int i = 0; i < widget.history.length; i++) {
+    for (var i = 0; i < times.length; i++) {
       final t = times[i].millisecondsSinceEpoch;
       final x = paddingLeft + ((t - minTime) / timeRange) * chartWidth;
       final distance = (x - localPosition.dx).abs();
-      if (distance < minDistance && distance < 20) {
+      if (distance < minDistance && distance < 26) {
         minDistance = distance;
         closestIndex = i;
       }

@@ -1,29 +1,22 @@
-import 'package:riverpod_annotation/riverpod_annotation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../services/user_service.dart';
 
-part 'hp_history_provider.g.dart';
+final hpHistoryProvider =
+    AsyncNotifierProvider<HpHistory, List<Map<String, dynamic>>>(
+  HpHistory.new,
+);
 
-@Riverpod(keepAlive: true)
-class HpHistory extends _$HpHistory {
+class HpHistory extends AsyncNotifier<List<Map<String, dynamic>>> {
   @override
-  Future<List<Map<String, dynamic>>> build() async {
-    return UserService.getHpHistory();
+  Future<List<Map<String, dynamic>>> build() => UserService.getHpHistory();
+
+  Future<void> addRecord(int hp) async {
+    await UserService.addHpRecord(hp);
+    state = AsyncValue.data(await UserService.getHpHistory());
   }
 
-  // Метод для добавления новой записи (вызывается из HpPersistenceProvider)
-  Future<void> addRecord(int hp) async {
-    final current = state.value ?? [];
-    // Проверка на дублирование последней записи
-    if (current.isNotEmpty && current.last['hp'] == hp) {
-      return;
-    }
-    final newRecord = {
-      'hp': hp,
-      'time': DateTime.now().toIso8601String(),
-    };
-    final updated = [...current, newRecord];
-    state = AsyncValue.data(updated);
-    // Сохраняем в SharedPreferences (дублируем логику UserService, но можно оставить)
-    await UserService.addHpRecord(hp);
+  Future<void> refresh() async {
+    state = AsyncValue.data(await UserService.getHpHistory());
   }
 }

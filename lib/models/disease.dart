@@ -16,7 +16,6 @@ class Disease {
     final parts = cleanLine.split(';');
 
     if (parts.length < 4) {
-      print("Плохая строка: $line");
       return Disease(
         id: "invalid",
         name: "invalid",

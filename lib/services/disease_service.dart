@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+
 import '../models/disease.dart';
 
 class DiseaseService {
@@ -6,27 +7,23 @@ class DiseaseService {
     final raw = await rootBundle.loadString('assets/databases/diseases.csv');
     final lines = raw.split('\n');
 
+    // В CSV нет заголовка: первая строка — уже болезнь (A00).
     final diseases = lines
         .where((line) => line.trim().isNotEmpty)
-        .skip(1)
         .map((line) {
-      try {
-        return Disease.fromCsv(line);
-      } catch (e) {
-        print("Ошибка строки: $line");
-        return null;
-      }
-    })
+          try {
+            return Disease.fromCsv(line);
+          } catch (_) {
+            return null;
+          }
+        })
         .whereType<Disease>()
+        .where((d) => d.id != 'invalid')
         .toList();
 
     return diseases.where((d) {
-      if (d.id.endsWith('_f')) {
-        return gender == 'female';
-      }
-      if (d.id.endsWith('_m')) {
-        return gender == 'male';
-      }
+      if (d.id.endsWith('_f')) return gender == 'female';
+      if (d.id.endsWith('_m')) return gender == 'male';
       return true;
     }).toList();
   }
@@ -34,28 +31,45 @@ class DiseaseService {
   static Future<List<Map<String, dynamic>>> loadTraumas() async {
     final raw = await rootBundle.loadString('assets/databases/traumas.csv');
     final lines = raw.split('\n');
-    return lines.skip(1).where((l) => l.trim().isNotEmpty).map((line) {
+    final result = <Map<String, dynamic>>[];
+
+    for (final line in lines) {
+      if (line.trim().isEmpty) continue;
       final row = line.split(';');
-      return {
-        'id': int.parse(row[0]),
-        'name': row[1],
-        'minus_hp': int.parse(row[2]),
-        'scale_type': int.parse(row[3]),
+      if (row.length < 4) continue;
+      final id = int.tryParse(row[0].trim());
+      final minusHp = int.tryParse(row[2].trim());
+      final scale = int.tryParse(row[3].trim());
+      if (id == null || minusHp == null || scale == null) continue;
+      result.add({
+        'id': id,
+        'name': row[1].trim(),
+        'minus_hp': minusHp,
+        'scale_type': scale,
         'system': row.length > 4 ? row[4].trim().toLowerCase() : '',
-      };
-    }).toList();
+      });
+    }
+    return result;
   }
 
   static Future<List<Map<String, dynamic>>> loadActivities() async {
     final raw = await rootBundle.loadString('assets/databases/activities.csv');
     final lines = raw.split('\n');
-    return lines.skip(1).where((l) => l.trim().isNotEmpty).map((line) {
+    final result = <Map<String, dynamic>>[];
+
+    for (final line in lines) {
+      if (line.trim().isEmpty) continue;
       final row = line.split(';');
-      return {
-        'id': int.parse(row[0]),
-        'name': row[1],
-        'hp': int.parse(row[2]),
-      };
-    }).toList();
+      if (row.length < 3) continue;
+      final id = int.tryParse(row[0].trim());
+      final hp = int.tryParse(row[2].trim());
+      if (id == null || hp == null) continue;
+      result.add({
+        'id': id,
+        'name': row[1].trim(),
+        'hp': hp,
+      });
+    }
+    return result;
   }
 }

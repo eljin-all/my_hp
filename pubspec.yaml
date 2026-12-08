@@ -1,8 +1,8 @@
 name: project_hp
-description: "A new Flutter project."
+description: "My HP — личный дневник здоровья с AI-ассистентом."
 publish_to: 'none'
 
-version: 1.0.0+1
+version: 2.0.0+1
 
 environment:
   sdk: ^3.11.3
@@ -10,20 +10,33 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  shimmer: ^3.0.0
-  riverpod_annotation: ^2.3.5
-  url_launcher: ^6.2.5
-  flutter_riverpod: ^2.5.1
-  shared_preferences: ^2.2.2
   cupertino_icons: ^1.0.8
-  model_viewer_plus: ^1.7.0
+  flutter_riverpod: ^2.6.1
+  http: ^1.2.0
+  image_picker: ^1.1.2
+  intl: ^0.20.2
+  model_viewer_plus: ^1.10.0
+  shared_preferences: ^2.5.3
+  url_launcher: ^6.3.1
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
-  build_runner: ^2.4.9
-  riverpod_generator: ^2.4.0
+  flutter_launcher_icons: ^0.14.4
+
+# 2.5.x тянет пакет jni и требует NDK 28. Для pet-проекта достаточно
+# проверенной Android-реализации 2.4.23 без дополнительного NDK.
+dependency_overrides:
+  shared_preferences_android: 2.4.23
+
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: assets/ui/app_icon.png
+  adaptive_icon_background: "#6C7BFF"
+  adaptive_icon_foreground: assets/ui/app_icon_foreground.png
+  remove_alpha_ios: true
 
 flutter:
   uses-material-design: true
@@ -41,6 +54,6 @@ flutter:
     - assets/systems/nervous_system/
     - assets/systems/oncology/
     - assets/systems/oral_cavity/
-    - assets/systems/skin/
     - assets/systems/respiratory_system/
+    - assets/systems/skin/
     - assets/systems/vision_and_hearing/

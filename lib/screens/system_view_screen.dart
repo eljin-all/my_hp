@@ -1,18 +1,19 @@
-// screens/system_view_screen.dart
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:model_viewer_plus/model_viewer_plus.dart';
+
+import '../data/systems.dart';
 import '../models/disease.dart';
-import '../state/health_state.dart';
 import '../providers/diseases_provider.dart';
 import '../providers/health_state_provider.dart';
 import '../services/hp_service.dart';
 import '../state/model_state.dart';
+import '../theme/app_theme.dart';
 import '../utils/dialogs.dart';
-import 'systems_list_screen.dart';
+import '../widgets/glass.dart';
 
 class SystemViewScreen extends ConsumerStatefulWidget {
-  final SystemItem item;
+  final SystemInfo item;
 
   const SystemViewScreen({super.key, required this.item});
 
@@ -20,88 +21,229 @@ class SystemViewScreen extends ConsumerStatefulWidget {
   ConsumerState<SystemViewScreen> createState() => _SystemViewScreenState();
 }
 
-class _SystemViewScreenState extends ConsumerState<SystemViewScreen>
-    with SingleTickerProviderStateMixin {
-  List<Disease> diseases = [];
-  List<String> selectedIds = [];
-  final TextEditingController _searchController = TextEditingController();
+class _SystemViewScreenState extends ConsumerState<SystemViewScreen> {
+  final _searchController = TextEditingController();
   String _searchQuery = '';
-
-  late AnimationController _animationController;
-  late Animation<double> _scaleAnimation;
-  late Animation<double> _opacityAnimation;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadDiseases();
-
-    _animationController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 800),
-    );
-    _scaleAnimation = Tween<double>(begin: 0.5, end: 1.0).animate(
-      CurvedAnimation(parent: _animationController, curve: Curves.easeOutBack),
-    );
-    _opacityAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(parent: _animationController, curve: Curves.easeInOut),
-    );
-    _animationController.forward();
-  }
 
   @override
   void dispose() {
     _searchController.dispose();
-    _animationController.dispose();
     super.dispose();
   }
 
-  void _loadDiseases() async {
-    final healthState = await ref.read(healthStateProvider.future);
-    final allDiseases = healthState.allDiseases;
-    final selected = healthState.selectedDiseaseIds;
+  @override
+  Widget build(BuildContext context) {
+    final health = ref.watch(healthStateProvider).valueOrNull;
+    final selected =
+        ref.watch(selectedDiseasesProvider).valueOrNull ?? const <String>[];
+    final theme = Theme.of(context);
 
-    final systemDiseases = allDiseases
-        .where((d) => d.system.trim() == widget.item.path.trim())
+    final diseases = (health?.allDiseases ?? [])
+        .where((d) => d.system.trim() == widget.item.id.trim())
+        .where((d) => d.name.toLowerCase().contains(_searchQuery.toLowerCase()))
         .toList();
 
-    setState(() {
-      diseases = systemDiseases;
-      selectedIds = selected;
-    });
+    final percent = health?.systemPercent(widget.item.id) ?? 1.0;
+    final modelState = HpService.modelStateForPercent(percent);
+    final statusColor = _statusColor(percent);
+    final statusLabel = _statusLabel(percent);
 
-    _updateModelState(healthState);
+    return GlassScaffold(
+      body: CustomScrollView(
+        physics: const BouncingScrollPhysics(),
+        slivers: [
+          SliverToBoxAdapter(
+            child: GlassHeader(
+              title: widget.item.name,
+              subtitle: widget.item.subtitle,
+              onBack: () => Navigator.pop(context),
+              actions: [
+                GlassPill(
+                  label: statusLabel,
+                  color: statusColor,
+                  filled: true,
+                  icon: Icons.circle,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+                ),
+              ],
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              child: GlassContainer(
+                padding: EdgeInsets.zero,
+                borderRadius: BorderRadius.circular(30),
+                child: SizedBox(
+                  height: 330,
+                  child: Stack(
+                    children: [
+                      Positioned.fill(
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(30),
+                          child: ModelViewer(
+                            key: ValueKey('${widget.item.id}-$modelState'),
+                            src: widget.item.modelPath,
+                            variantName: _variantName(modelState),
+                            autoRotate: true,
+                            cameraControls: true,
+                            interactionPrompt: InteractionPrompt.none,
+                            backgroundColor: Colors.transparent,
+                            exposure: 1.05,
+                            cameraOrbit: '-20deg 75deg 2.6m',
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        left: 14,
+                        right: 14,
+                        bottom: 12,
+                        child: Center(
+                          child: GlassPill(
+                            label: '${(percent * 100).round()}% ресурса · '
+                                '${modelState == ModelState.good ? 'норма' : modelState == ModelState.mid ? 'внимание' : 'риск'}',
+                            icon: Icons.view_in_ar_rounded,
+                            color: statusColor,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 13,
+                              vertical: 8,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(18, 16, 18, 8),
+              child: TextField(
+                controller: _searchController,
+                decoration: InputDecoration(
+                  hintText: 'Поиск по системе...',
+                  prefixIcon: const Icon(Icons.search_rounded),
+                  suffixIcon: _searchQuery.isNotEmpty
+                      ? IconButton(
+                          icon: const Icon(Icons.close_rounded),
+                          onPressed: () {
+                            _searchController.clear();
+                            setState(() => _searchQuery = '');
+                          },
+                        )
+                      : null,
+                ),
+                onChanged: (value) => setState(() => _searchQuery = value),
+              ),
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 6),
+              child: Row(
+                children: [
+                  Text(
+                    'Записи системы',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const Spacer(),
+                  Text(
+                    '${diseases.length}',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: theme.colorScheme.onSurface.withValues(alpha: 0.45),
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (diseases.isEmpty)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.all(18),
+                child: GlassContainer(
+                  child: Text(
+                    'Ничего не нашлось',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+                    ),
+                  ),
+                ),
+              ),
+            )
+          else
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(18, 0, 18, 130),
+              sliver: SliverList.separated(
+                itemCount: diseases.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 8),
+                itemBuilder: (context, index) {
+                  final disease = diseases[index];
+                  return _DiseaseTile(
+                    disease: disease,
+                    selected: selected.contains(disease.id),
+                    param: health?.diseaseParams[disease.id] ?? 1,
+                    onTap: () => _toggle(disease, selected.contains(disease.id)),
+                    onRemove: () => _remove(disease),
+                  );
+                },
+              ),
+            ),
+        ],
+      ),
+    );
   }
 
-  void _updateModelState(HealthState state) {
-    double systemHp = state.maxHp.toDouble();
-    final systemSelectedDiseases = state.allDiseases
-        .where((d) => d.system.trim() == widget.item.path.trim() &&
-        state.selectedDiseaseIds.contains(d.id))
-        .toList();
-    for (final d in systemSelectedDiseases) {
-      final p = state.diseaseParams[d.id] ?? 1;
-      systemHp -= HpService.calculateDiseaseEffect(d, p);
+  Future<void> _toggle(Disease disease, bool selected) async {
+    if (selected) {
+      final health = ref.read(healthStateProvider).valueOrNull;
+      final scale = HpService.diseaseScale(disease);
+      final value = await showEffectParamSheet(
+        context,
+        title: disease.name,
+        subtitle: 'Изменить параметр записи',
+        scale: scale,
+        initialValue: health?.diseaseParams[disease.id] ?? 1,
+      );
+      if (value != null) {
+        await ref
+            .read(selectedDiseasesProvider.notifier)
+            .updateParam(disease.id, value);
+      }
+      return;
     }
-    if (systemHp < 0) systemHp = 0;
-    if (systemHp > state.maxHp) systemHp = state.maxHp.toDouble();
-    final percent = systemHp / state.maxHp;
-    ModelState modelState;
-    if (percent > 0.7) {
-      modelState = ModelState.good;
-    } else if (percent > 0.4) {
-      modelState = ModelState.mid;
-    } else {
-      modelState = ModelState.bad;
-    }
-    GlobalModelState.setState(widget.item.path, modelState);
+
+    final scale = HpService.diseaseScale(disease);
+    final value = await showEffectParamSheet(
+      context,
+      title: disease.name,
+      subtitle: 'Насколько это влияет на состояние?',
+      scale: scale,
+    );
+    if (value == null) return;
+    await ref
+        .read(selectedDiseasesProvider.notifier)
+        .select(disease.id, param: value);
   }
 
-  String getModelPath(String systemPath) {
-    return 'assets/systems/$systemPath/model.glb';
+  Future<void> _remove(Disease disease) async {
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Убрать болезнь?',
+      message: '"${disease.name}" исчезнет из текущего состояния.',
+      confirmLabel: 'Убрать',
+    );
+    if (!confirmed) return;
+    await ref.read(selectedDiseasesProvider.notifier).deselect(disease.id);
   }
 
-  String getVariantName(ModelState state) {
+  String _variantName(ModelState state) {
     switch (state) {
       case ModelState.good:
         return 'good';
@@ -112,146 +254,111 @@ class _SystemViewScreenState extends ConsumerState<SystemViewScreen>
     }
   }
 
-  List<Disease> get filteredDiseases {
-    if (_searchQuery.isEmpty) return diseases;
-    return diseases
-        .where((d) => d.name.toLowerCase().contains(_searchQuery.toLowerCase()))
-        .toList();
+  String _statusLabel(double percent) {
+    if (percent > 0.7) return 'В норме';
+    if (percent > 0.4) return 'Внимание';
+    return 'Риск';
   }
+
+  Color _statusColor(double percent) {
+    if (percent > 0.7) return AppPalette.mint;
+    if (percent > 0.4) return AppPalette.amber;
+    return AppPalette.danger;
+  }
+}
+
+class _DiseaseTile extends StatelessWidget {
+  final Disease disease;
+  final bool selected;
+  final double param;
+  final VoidCallback onTap;
+  final VoidCallback onRemove;
+
+  const _DiseaseTile({
+    required this.disease,
+    required this.selected,
+    required this.param,
+    required this.onTap,
+    required this.onRemove,
+  });
 
   @override
   Widget build(BuildContext context) {
-    ref.listen<AsyncValue<HealthState>>(healthStateProvider, (_, next) {
-      next.whenData((state) => _updateModelState(state));
-    });
+    final theme = Theme.of(context);
+    final effect = HpService.calculateDiseaseEffect(disease, param).round();
+    final scale = HpService.diseaseScale(disease);
 
-    final healthStateAsync = ref.watch(healthStateProvider);
-
-    return Scaffold(
-      appBar: AppBar(title: Text(widget.item.name)),
-      body: Column(
+    return GlassContainer(
+      padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+      borderRadius: BorderRadius.circular(20),
+      onTap: onTap,
+      child: Row(
         children: [
-          Expanded(
-            flex: 2,
-            child: healthStateAsync.when(
-              data: (state) {
-                final currentState = GlobalModelState.getState(widget.item.path);
-                return AnimatedBuilder(
-                  animation: _animationController,
-                  builder: (context, child) {
-                    return Opacity(
-                      opacity: _opacityAnimation.value,
-                      child: Transform.scale(
-                        scale: _scaleAnimation.value,
-                        child: ModelViewer(
-                          key: ValueKey(currentState),
-                          src: getModelPath(widget.item.path),
-                          variantName: getVariantName(currentState),
-                          autoRotate: true,
-                          cameraControls: true,
-                        ),
-                      ),
-                    );
-                  },
-                );
-              },
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (err, _) => Center(child: Text('Ошибка: $err')),
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 220),
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: selected
+                  ? AppPalette.mint.withValues(alpha: 0.18)
+                  : theme.colorScheme.onSurface.withValues(alpha: 0.05),
+            ),
+            child: Icon(
+              selected ? Icons.check_rounded : Icons.add_rounded,
+              size: 19,
+              color: selected
+                  ? AppPalette.mint
+                  : theme.colorScheme.onSurface.withValues(alpha: 0.45),
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: TextField(
-              controller: _searchController,
-              decoration: InputDecoration(
-                hintText: 'Поиск болезней...',
-                prefixIcon: const Icon(Icons.search),
-                suffixIcon: _searchQuery.isNotEmpty
-                    ? IconButton(
-                  icon: const Icon(Icons.clear),
-                  onPressed: () {
-                    _searchController.clear();
-                    setState(() => _searchQuery = '');
-                  },
-                )
-                    : null,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  disease.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    height: 1.2,
+                  ),
                 ),
-                contentPadding: const EdgeInsets.symmetric(vertical: 8),
-              ),
-              onChanged: (value) => setState(() => _searchQuery = value),
-            ),
-          ),
-          Expanded(
-            flex: 1,
-            child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 300),
-              switchInCurve: Curves.easeOut,
-              switchOutCurve: Curves.easeIn,
-              child: filteredDiseases.isEmpty
-                  ? Center(
-                key: const ValueKey('empty'),
-                child: const Text("Нет данных"),
-              )
-                  : ListView.builder(
-                key: const ValueKey('list'),
-                itemCount: filteredDiseases.length,
-                itemBuilder: (context, index) {
-                  final d = filteredDiseases[index];
-                  final isSelected = selectedIds.contains(d.id);
-                  return ListTile(
-                    title: Text(d.name),
-                    leading: Icon(
-                      isSelected ? Icons.check_circle : Icons.circle_outlined,
-                      color: isSelected ? Colors.green : Colors.grey,
+                if (selected) ...[
+                  const SizedBox(height: 3),
+                  Text(
+                    '${scale.label}: ${param.toInt()} · −$effect HP',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+                      fontWeight: FontWeight.w600,
                     ),
-                    trailing: Text("HP: ${d.hp}"),
-                    onTap: () async {
-                      if (!isSelected) {
-                        double? param;
-                        if (d.system == 'oncology') {
-                          param = await showNumberSliderDialog(context, min: 1, max: 5, title: "Стадия (1-5)");
-                        } else if (d.system == 'oral_cavity') {
-                          param = await showNumberSliderDialog(context, min: 1, max: 32, title: "Количество зубов");
-                        } else if (d.system == 'skin' || d.system == 'nervous_system') {
-                          param = await showNumberSliderDialog(context, min: 1, max: 3, title: "Степень (1-3)");
-                        } else {
-                          param = await showNumberSliderDialog(context, min: 1, max: 5, title: "Сила заболевания (1-5)");
-                        }
-                        if (param == null) return;
-                        await ref.read(selectedDiseasesProvider.notifier).toggle(d.id, param: param);
-                      } else {
-                        final confirm = await showDialog<bool>(
-                          context: context,
-                          builder: (ctx) => AlertDialog(
-                            title: const Text('Подтверждение'),
-                            content: Text('Удалить болезнь "${d.name}"?'),
-                            actions: [
-                              TextButton(
-                                onPressed: () => Navigator.pop(ctx, false),
-                                child: const Text('Отмена'),
-                              ),
-                              TextButton(
-                                onPressed: () => Navigator.pop(ctx, true),
-                                child: const Text('Удалить'),
-                              ),
-                            ],
-                          ),
-                        );
-                        if (confirm != true) return;
-                        await ref.read(selectedDiseasesProvider.notifier).toggle(d.id);
-                      }
-                      final newSelected = ref.read(selectedDiseasesProvider).valueOrNull ?? [];
-                      setState(() {
-                        selectedIds = newSelected;
-                      });
-                    },
-                  );
-                },
-              ),
+                  ),
+                ],
+              ],
             ),
           ),
+          if (selected)
+            IconButton(
+              onPressed: onRemove,
+              icon: Icon(
+                Icons.close_rounded,
+                size: 18,
+                color: AppPalette.danger.withValues(alpha: 0.8),
+              ),
+            )
+          else
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: Text(
+                '−${disease.hp}',
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.35),
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
         ],
       ),
     );
