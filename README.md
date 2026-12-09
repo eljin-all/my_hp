@@ -39,7 +39,7 @@
 | Состояние | Riverpod 2.6 (без codegen) |
 | Хранение | SharedPreferences |
 | 3D | `model_viewer_plus` 1.10.0 (`good/mid/bad`) |
-| AI | OpenCode Go, OpenAI-compatible Chat Completions |
+| AI | LLM API, OpenAI-compatible Chat Completions |
 | HTTP | `http` |
 | Аватар | `image_picker` |
 | Звонки | `url_launcher` |
@@ -48,12 +48,14 @@
 
 ## Быстрый запуск (Windows + Android-эмулятор)
 
-Flutter и Android SDK уже установлены в это окружение:
+Для запуска нужны:
 
-- Flutter: `C:\programming\flutter`
-- Android SDK: `C:\programming\Android\SDK`
-- AVD: `my_hp`
-- JDK 24: `C:\Program Files\Java\jdk-24` (нужен для release-lint в AGP 9)
+- Flutter 3.50+
+- Android SDK: platform 36, build-tools 36, NDK 28.2, emulator
+- JDK 24
+- AVD `my_hp`
+
+Пути к SDK и JDK задаются в `scripts/env.ps1`. После установки тулчейна:
 
 Запуск:
 
@@ -81,46 +83,31 @@ Flutter и Android SDK уже установлены в это окружени�
 
 ---
 
-## AI: OpenCode Go
+## AI: подключение API
 
 Ключ лежит отдельно от кода и не попадает в git:
 
 ```
-lib/config/ai_secrets.dart      ← сюда вставить ключ (gitignored)
+lib/config/ai_secrets.dart      ← сюда вставить API-ключ (gitignored)
 lib/config/ai_config.dart       ← endpoint, модель, таймаут
 ```
 
-1. Создай ключ: <https://opencode.ai/console>.
+1. Получи API-ключ у выбранного LLM-провайдера.
 2. Открой файл:
 
 ```powershell
 .\scripts\open_ai_secrets.ps1
 ```
 
-3. Вставь ключ:
+3. Вставь ключ в переменную в `lib/config/ai_secrets.dart`.
+4. Проверь `baseUrl` и `model` в `lib/config/ai_config.dart` — они должны соответствовать твоему провайдеру.
+5. Сделай hot restart приложения.
 
-```dart
-const String openCodeApiKey = 'sk-...';
-```
-
-4. Сделай hot restart приложения.
-
-По умолчанию:
-
-- Base URL: `https://opencode.ai/inference/go/openai/v1`
-- Модель: `deepseek-v4.1-flash`
-- Endpoint: `/chat/completions`
-
-Можно переопределить без редактирования файла:
-
-```powershell
-flutter run --dart-define=OPENCODE_API_KEY=sk-... `
-  --dart-define=OPENCODE_MODEL=deepseek-v4.1-flash
-```
+API должен быть совместим с OpenAI Chat Completions. Endpoint, модель и таймаут меняются в `lib/config/ai_config.dart`.
 
 ### Важно
 
-- OpenCode Go задуман для coding-агентов. Для локального теста это ок, но для публичного продукта лучше отдельный LLM API и **серверный прокси** — ключ в мобильном приложении можно извлечь.
+- Ключ в мобильном приложении можно извлечь. Для публичного продукта лучше **серверный прокси** и отдельный LLM API.
 - AI не ставит диагнозы и не меняет HP. Он только предлагает записи **из локального каталога**, а HP считает детерминированный `HpService`.
 - Если AI недоступен, работает локальный поиск по справочнику; приложение не ломается без сети.
 - Приложение отправляет в AI только текст пользователя, минимальный контекст профиля и последние записи дневника. Для публикации нужно согласие на обработку данных и политика приватности.
