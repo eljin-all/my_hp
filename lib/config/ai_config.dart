@@ -27,8 +27,9 @@ class AiConfig {
 
   static const String userAgent = 'MyHP/2.0 (Flutter; iOS/Android)';
 
-  /// Стабильный идентификатор сессии для prompt caching OpenCode Go.
-  static const String sessionId = 'my-hp-local-session';
+  /// Идентификатор сессии на один запуск приложения.
+  static final String sessionId =
+      'ses_myhp_${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}';
 
   static const Duration timeout = Duration(seconds: 30);
 }

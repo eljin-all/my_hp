@@ -51,7 +51,9 @@ class AiService {
         {'role': 'user', 'content': text.trim()},
       ],
       'temperature': 0.2,
-      'max_tokens': 1300,
+      // У reasoning-моделей часть лимита уходит на reasoning_content.
+      // 4000 оставляет достаточно места для самого JSON-ответа.
+      'max_tokens': 4000,
       'response_format': {'type': 'json_object'},
     };
 
