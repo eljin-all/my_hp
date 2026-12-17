@@ -4,6 +4,7 @@ import 'package:project_hp/core/backup/backup_service.dart';
 import 'package:project_hp/core/backup/backup_transport.dart';
 import 'package:project_hp/core/data/settings_repository.dart';
 import 'package:project_hp/core/database/app_database.dart';
+import 'package:project_hp/core/files/file_sharer.dart';
 import 'package:project_hp/core/security/secure_secret_store.dart';
 import 'package:project_hp/features/catalog/data/catalog_database.dart';
 import 'package:project_hp/features/catalog/data/catalog_repository.dart';
@@ -24,8 +25,14 @@ final backupServiceProvider = Provider<BackupService>((ref) {
   return BackupService(ref.watch(appDatabaseProvider));
 });
 
+final fileSharerProvider = Provider<FileSharer>((ref) {
+  return LocalFileSharer();
+});
+
 final backupTransportProvider = Provider<BackupTransport>((ref) {
-  return LocalShareBackupTransport();
+  return LocalShareBackupTransport(
+    fileSharer: ref.watch(fileSharerProvider),
+  );
 });
 
 final settingsRepositoryProvider = Provider<SettingsRepository>((ref) {

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:project_hp/features/catalog/domain/entities/activity.dart';
 import 'package:project_hp/features/catalog/domain/entities/disease.dart';
 import 'package:project_hp/features/catalog/domain/entities/trauma.dart';
+import 'package:project_hp/features/catalog/domain/entities/trauma_details.dart';
 import 'package:project_hp/features/catalog/presentation/disease_query_provider.dart';
 import 'package:project_hp/features/catalog/presentation/diseases_provider.dart';
 import 'package:project_hp/features/catalog/presentation/reference_data_provider.dart';
@@ -78,6 +79,10 @@ class _StateListScreenState extends ConsumerState<StateListScreen> {
         ref.watch(allTraumasProvider).valueOrNull ?? const <Trauma>[];
     final allActivities =
         ref.watch(allActivitiesProvider).valueOrNull ?? const <Activity>[];
+    final traumaDetails = widget.type == 'traumas'
+        ? (ref.watch(selectedTraumaDetailsProvider).valueOrNull ??
+            const <int, TraumaDetails>{})
+        : const <int, TraumaDetails>{};
     final theme = Theme.of(context);
     final meta = _metaForType(widget.type);
 
@@ -238,7 +243,11 @@ class _StateListScreenState extends ConsumerState<StateListScreen> {
                 itemBuilder: (context, index) {
                   // Собираем запись и считаем эффект HP только для видимых
                   // строк, а не для всех 15 тысяч болезней сразу.
-                  final entry = _entryFor(filtered[index], health);
+                  final entry = _entryFor(
+                    filtered[index],
+                    health,
+                    traumaDetails,
+                  );
                   return _EntryTile(
                     entry: entry,
                     color: meta.color,
@@ -266,7 +275,11 @@ class _StateListScreenState extends ConsumerState<StateListScreen> {
         lowerCached(id).contains(query);
   }
 
-  _Entry _entryFor(Object raw, HealthState? health) {
+  _Entry _entryFor(
+    Object raw,
+    HealthState? health,
+    Map<int, TraumaDetails> traumaDetails,
+  ) {
     switch (widget.type) {
       case 'diseases':
         final disease = raw as Disease;
@@ -290,7 +303,9 @@ class _StateListScreenState extends ConsumerState<StateListScreen> {
         final selected = (ref.read(selectedTraumasProvider).valueOrNull ??
                 const <int>[])
             .contains(trauma.id);
-        final param = health?.traumaParams[trauma.id] ?? 1.0;
+        final details = traumaDetails[trauma.id];
+        final param =
+            details?.param ?? health?.traumaParams[trauma.id] ?? 1.0;
         final effect =
             HpService.calculateTraumaEffect(trauma, param).round();
         final scale = HpService.traumaScale(trauma);
@@ -303,6 +318,8 @@ class _StateListScreenState extends ConsumerState<StateListScreen> {
           effect: -effect,
           type: widget.type,
           fixed: scale.fixed,
+          startedAt: details?.startedAt,
+          durationDays: details?.durationDays,
         );
       case 'activities':
         final activity = raw as Activity;
@@ -327,6 +344,30 @@ class _StateListScreenState extends ConsumerState<StateListScreen> {
   }
 
   Future<void> _handleTap(_Entry entry) async {
+    if (entry.type == 'traumas') {
+      final result = await showTraumaParamSheet(
+        context,
+        title: entry.name,
+        subtitle: entry.selected
+            ? 'Изменить параметры симптома'
+            : 'Насколько это влияет на состояние?',
+        scale: entry.scale,
+        initialParam: entry.param,
+        initialStartedAt: entry.startedAt,
+        initialDurationDays: entry.durationDays,
+      );
+      if (result == null) return;
+      final id = int.tryParse(entry.id);
+      if (id == null) return;
+      await ref.read(selectedTraumasProvider.notifier).updateTracking(
+            id,
+            param: result.param,
+            startedAt: result.startedAt,
+            durationDays: result.durationDays,
+          );
+      return;
+    }
+
     if (entry.selected) {
       if (entry.fixed) {
         await _remove(entry);
@@ -470,6 +511,8 @@ class _Entry {
   final int effect;
   final String type;
   final bool fixed;
+  final DateTime? startedAt;
+  final int? durationDays;
 
   const _Entry({
     required this.id,
@@ -480,7 +523,23 @@ class _Entry {
     required this.effect,
     required this.type,
     this.fixed = false,
+    this.startedAt,
+    this.durationDays,
   });
+
+  String? get trackingLabel {
+    final parts = <String>[];
+    final date = startedAt;
+    if (date != null) {
+      final day = date.day.toString().padLeft(2, '0');
+      final month = date.month.toString().padLeft(2, '0');
+      parts.add('с $day.$month.${date.year}');
+    }
+    if (durationDays != null && durationDays! > 0) {
+      parts.add('$durationDays дн.');
+    }
+    return parts.isEmpty ? null : parts.join(' · ');
+  }
 }
 
 class _EntryTile extends StatelessWidget {
@@ -548,6 +607,17 @@ class _EntryTile extends StatelessWidget {
                       fontWeight: FontWeight.w600,
                     ),
                   ),
+                  if (entry.trackingLabel != null) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      entry.trackingLabel!,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: theme.colorScheme.onSurface
+                            .withValues(alpha: 0.42),
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
                 ],
               ],
             ),

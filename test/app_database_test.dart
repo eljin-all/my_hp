@@ -1,7 +1,9 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -183,6 +185,18 @@ void main() {
     await selections.saveTraumaParam(37, 5.0);
     expect(await selections.getTraumas(), [52, 37]);
     expect(await selections.getTraumaParams(), {52: 1.0, 37: 5.0});
+    await selections.saveTraumaTracking(
+      37,
+      param: 5.0,
+      startedAt: DateTime(2026, 12, 1),
+      durationDays: 7,
+    );
+    await selections.saveTraumas([37]);
+    final details = await selections.getTraumaDetails();
+    expect(details[37]!.param, 5.0);
+    expect(details[37]!.startedAt, DateTime(2026, 12, 1));
+    expect(details[37]!.durationDays, 7);
+    expect(details[37]!.trackingLabel, 'с 01.12.2026 · 7 дн.');
     await selections.removeTraumaParam(52);
     expect(await selections.getTraumas(), [37]);
 
@@ -245,6 +259,21 @@ void main() {
       contains('J10'),
     );
     expect(await selections.getDiseaseParam('J10'), 5.0);
+
+    final detailsSub =
+        container.listen(selectedTraumaDetailsProvider, (_, __) {});
+    addTearDown(detailsSub.close);
+    await container.read(selectedTraumaDetailsProvider.future);
+    await container.read(selectedTraumasProvider.notifier).updateTracking(
+          52,
+          param: 1,
+          startedAt: DateTime(2026, 2, 2),
+          durationDays: 3,
+        );
+    final details =
+        await container.read(selectedTraumaDetailsProvider.future);
+    expect(details[52]!.startedAt, DateTime(2026, 2, 2));
+    expect(details[52]!.durationDays, 3);
   });
 
   test('дневник, история HP и экстренные настройки работают через репозитории', () async {
@@ -297,6 +326,64 @@ void main() {
 
     await hp.clearHistory();
     expect(await hp.getHistory(), isEmpty);
+  });
+
+  test('обновление схемы БД v1 -> v2 добавляет поля симптомов и напоминания',
+      () async {
+    final tempDir = await Directory.systemTemp.createTemp('my_hp_db_upgrade_');
+    final path = p.join(tempDir.path, 'my_hp.db');
+    final old = await databaseFactory.openDatabase(
+      path,
+      options: OpenDatabaseOptions(
+        version: 1,
+        onCreate: (db, version) async {
+          await db.execute('''
+            CREATE TABLE settings (
+              key TEXT PRIMARY KEY,
+              value TEXT NOT NULL
+            )
+          ''');
+          await db.execute('''
+            CREATE TABLE selected_traumas (
+              trauma_id INTEGER PRIMARY KEY,
+              param REAL NOT NULL,
+              sort_order INTEGER NOT NULL
+            )
+          ''');
+          await db.insert('selected_traumas', {
+            'trauma_id': 52,
+            'param': 1.0,
+            'sort_order': 0,
+          });
+          await db.insert('settings', {
+            'key': 'legacy_migrated',
+            'value': '1',
+          });
+        },
+      ),
+    );
+    await old.close();
+
+    await AppDatabase.instance.close();
+    final previousPath = AppDatabase.overridePath;
+    AppDatabase.overridePath = path;
+    try {
+      final db = await AppDatabase.instance.database;
+      final columns = await db.rawQuery('PRAGMA table_info(selected_traumas)');
+      final names = columns.map((c) => c['name']).toList();
+      expect(names, containsAll(['started_at', 'duration_days']));
+      final rows = await db.query('selected_traumas');
+      expect(rows.single['trauma_id'], 52);
+      expect(rows.single['started_at'], isNull);
+      final tables = await db.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'reminders'",
+      );
+      expect(tables, hasLength(1));
+    } finally {
+      await AppDatabase.instance.close();
+      AppDatabase.overridePath = previousPath;
+      await tempDir.delete(recursive: true);
+    }
   });
 
   test('бэкап пустой базы и защита от повреждённых данных', () async {
@@ -382,8 +469,12 @@ void main() {
     await profile.saveAvatar('avatar-bytes');
     await selections.saveDiseases(['G43']);
     await selections.saveDiseaseParam('G43', 2.0);
-    await selections.saveTraumas([52]);
-    await selections.saveTraumaParam(52, 1.0);
+    await selections.saveTraumaTracking(
+      52,
+      param: 1.0,
+      startedAt: DateTime(2026, 12, 1),
+      durationDays: 5,
+    );
     await diary.add(
       DiaryEntry(
         id: 'backup-diary',
@@ -472,6 +563,9 @@ void main() {
     expect(await selections.getDiseases(), ['G43']);
     expect(await selections.getDiseaseParams(), {'G43': 2.0});
     expect(await selections.getTraumas(), [52]);
+    final restoredDetails = await selections.getTraumaDetails();
+    expect(restoredDetails[52]!.startedAt, DateTime(2026, 12, 1));
+    expect(restoredDetails[52]!.durationDays, 5);
     final entries = await diary.load();
     expect(entries, hasLength(1));
     expect(entries.first.note, 'секретная заметка');

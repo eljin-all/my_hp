@@ -18,7 +18,12 @@ import 'package:project_hp/core/config/ai_config.dart';
 import 'package:project_hp/core/di/providers.dart';
 import 'package:project_hp/core/theme/theme_provider.dart';
 import 'package:project_hp/features/ai/presentation/ai_chat_controller.dart';
+import 'package:project_hp/features/calendar/presentation/health_calendar_screen.dart';
 import 'package:project_hp/features/profile/presentation/user_provider.dart';
+import 'package:project_hp/features/reminders/presentation/reminders_provider.dart';
+import 'package:project_hp/features/reminders/presentation/reminders_screen.dart';
+import 'package:project_hp/features/reports/presentation/widgets/report_export_sheet.dart';
+import 'package:project_hp/features/trends/presentation/trends_screen.dart';
 import 'package:project_hp/core/theme/app_theme.dart';
 import 'package:project_hp/core/utils/dialogs.dart';
 import 'package:project_hp/core/utils/plural.dart';
@@ -197,6 +202,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           ),
           const SizedBox(height: 8),
           _ProfileTile(
+            icon: Icons.insights_rounded,
+            color: AppPalette.mint,
+            title: 'Тренды',
+            subtitle: 'Средние значения и наблюдения за 7 или 30 дней',
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const TrendsScreen()),
+            ),
+          ),
+          const SizedBox(height: 8),
+          _ProfileTile(
             icon: Icons.medical_information_rounded,
             color: AppPalette.danger,
             title: 'Мои болезни',
@@ -232,6 +247,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 : 'Последняя: ${diary.first.moodEmoji} ${diary.first.date.day}.${diary.first.date.month}',
             trailing: '${diary.length}',
             onTap: () => _showDiary(diary),
+          ),
+          const SizedBox(height: 8),
+          _ProfileTile(
+            icon: Icons.calendar_month_rounded,
+            color: AppPalette.primary,
+            title: 'Календарь здоровья',
+            subtitle: 'Дни с записями, настроением и HP',
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => const HealthCalendarScreen(),
+              ),
+            ),
           ),
           const SizedBox(height: 24),
           const GlassSectionTitle(title: 'Настройки'),
@@ -293,6 +320,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     : 'Выключено',
             onTap: () => _editEmergency(emergency),
           ),
+          const SizedBox(height: 8),
+          _ProfileTile(
+            icon: Icons.notifications_active_rounded,
+            color: AppPalette.amber,
+            title: 'Напоминания',
+            subtitle: 'Записать день, сон и самочувствие',
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const RemindersScreen()),
+            ),
+          ),
           const SizedBox(height: 10),
           _ProfileTile(
             icon: Icons.psychology_alt_rounded,
@@ -328,6 +365,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             title: 'Импортировать бэкап',
             subtitle: 'Восстановить данные из зашифрованного файла',
             onTap: _backupBusy ? () {} : _importBackup,
+          ),
+          const SizedBox(height: 8),
+          _ProfileTile(
+            icon: Icons.description_rounded,
+            color: AppPalette.pink,
+            title: 'Отчёт для врача',
+            subtitle: 'PDF или CSV за выбранный период, без пароля',
+            onTap: () => showGlassSheet(
+              context,
+              builder: (_) => const ReportExportSheet(),
+            ),
           ),
           const SizedBox(height: 24),
           GlassContainer(
@@ -590,18 +638,20 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       ),
     );
     if (passphrase == null || !mounted) return;
+    final backupService = ref.read(backupServiceProvider);
+    final backupTransport = ref.read(backupTransportProvider);
     setState(() => _backupBusy = true);
     try {
-      final bytes = await ref.read(backupServiceProvider).exportBytes(passphrase);
+      final bytes = await backupService.exportBytes(passphrase);
       final now = DateTime.now();
       final stamp = '${now.year}-${now.month.toString().padLeft(2, '0')}-'
           '${now.day.toString().padLeft(2, '0')}_'
           '${now.hour.toString().padLeft(2, '0')}-'
           '${now.minute.toString().padLeft(2, '0')}';
-      await ref.read(backupTransportProvider).shareEncryptedBackup(
-            bytes,
-            fileName: 'my_hp_backup_$stamp.myhp',
-          );
+      await backupTransport.shareEncryptedBackup(
+        bytes,
+        fileName: 'my_hp_backup_$stamp.myhp',
+      );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Зашифрованный бэкап создан')),
@@ -647,11 +697,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       );
       if (!confirmed || !mounted) return;
 
+      final backupService = ref.read(backupServiceProvider);
       setState(() => _backupBusy = true);
-      await ref.read(backupServiceProvider).importBytes(
-            picked.bytes,
-            passphrase,
-          );
+      await backupService.importBytes(
+        picked.bytes,
+        passphrase,
+      );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Бэкап восстановлен')),
@@ -668,6 +719,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       ref.invalidate(emergencySettingsProvider);
       ref.invalidate(themeModeProvider);
       ref.invalidate(aiChatControllerProvider);
+      ref.invalidate(remindersProvider);
+      ref.read(remindersProvider);
     } on BackupException catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

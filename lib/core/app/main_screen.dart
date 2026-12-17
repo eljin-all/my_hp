@@ -10,6 +10,7 @@ import 'package:project_hp/core/presentation/widgets/glass.dart';
 import 'package:project_hp/features/ai/presentation/ai_assistant_screen.dart';
 import 'package:project_hp/features/home/presentation/home_tab.dart';
 import 'package:project_hp/features/profile/presentation/profile_screen.dart';
+import 'package:project_hp/features/reminders/presentation/reminders_provider.dart';
 import 'package:project_hp/features/catalog/presentation/state_screen.dart';
 import 'package:project_hp/features/systems/presentation/systems_list_screen.dart';
 
@@ -30,6 +31,8 @@ class _MainScreenState extends ConsumerState<MainScreen>
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _saveHpAndCheck();
+      // Синхронизируем расписание напоминаний при запуске.
+      ref.read(remindersProvider);
     });
   }
 

@@ -1,9 +1,17 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:project_hp/core/di/providers.dart';
+import 'package:project_hp/features/catalog/domain/entities/trauma_details.dart';
 
 final selectedTraumasProvider =
     AsyncNotifierProvider<SelectedTraumas, List<int>>(SelectedTraumas.new);
+
+/// Детали выбранных симптомов: интенсивность, дата начала, длительность.
+final selectedTraumaDetailsProvider =
+    FutureProvider.autoDispose<Map<int, TraumaDetails>>((ref) {
+  ref.watch(selectedTraumasProvider);
+  return ref.read(selectionRepositoryProvider).getTraumaDetails();
+});
 
 class SelectedTraumas extends AsyncNotifier<List<int>> {
   @override
@@ -33,6 +41,21 @@ class SelectedTraumas extends AsyncNotifier<List<int>> {
     final current = await future;
     if (!current.contains(id)) return;
     await ref.read(selectionRepositoryProvider).saveTraumaParam(id, param);
+    await _reload();
+  }
+
+  Future<void> updateTracking(
+    int id, {
+    required double param,
+    DateTime? startedAt,
+    int? durationDays,
+  }) async {
+    await ref.read(selectionRepositoryProvider).saveTraumaTracking(
+          id,
+          param: param,
+          startedAt: startedAt,
+          durationDays: durationDays,
+        );
     await _reload();
   }
 

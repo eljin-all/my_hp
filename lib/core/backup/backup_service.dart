@@ -110,6 +110,7 @@ class BackupService {
             'ai_messages',
             orderBy: 'created_at ASC, rowid ASC',
           ),
+          'reminders': await table('reminders', orderBy: 'id ASC'),
         },
       };
     });
@@ -118,6 +119,7 @@ class BackupService {
   Future<void> _applySnapshot(Map<String, dynamic> data) async {
     final db = await _database.database;
     await db.transaction((txn) async {
+      await txn.delete('reminders');
       await txn.delete('ai_messages');
       await txn.delete('ai_conversations');
       await txn.delete('hp_history');
@@ -169,6 +171,7 @@ class BackupService {
       await _restoreDiary(txn, data['diary_entries']);
       await _restoreHpHistory(txn, data['hp_history']);
       await _restoreAi(txn, data);
+      await _restoreReminders(txn, data['reminders']);
     });
   }
 
@@ -198,12 +201,19 @@ class BackupService {
       for (final item in traumas.whereType<Map>()) {
         final id = (item['trauma_id'] as num?)?.toInt();
         if (id == null || id <= 0) continue;
+        final startedRaw = item['started_at'];
+        final startedAt = startedRaw?.toString();
+        final duration = (item['duration_days'] as num?)?.toInt();
         await txn.insert(
           'selected_traumas',
           {
             'trauma_id': id,
             'param': (item['param'] as num?)?.toDouble() ?? 1.0,
             'sort_order': (item['sort_order'] as num?)?.toInt() ?? 0,
+            'started_at':
+                (startedAt == null || startedAt.isEmpty) ? null : startedAt,
+            'duration_days':
+                (duration != null && duration > 0) ? duration : null,
           },
           conflictAlgorithm: ConflictAlgorithm.replace,
         );
@@ -260,6 +270,34 @@ class BackupService {
       final time = item['time']?.toString();
       if (hp == null || time == null || time.isEmpty) continue;
       await txn.insert('hp_history', {'hp': hp, 'time': time});
+    }
+  }
+
+  Future<void> _restoreReminders(Transaction txn, dynamic rows) async {
+    if (rows is! List) return;
+    for (final item in rows.whereType<Map>()) {
+      final title = (item['title'] ?? '').toString().trim();
+      if (title.isEmpty) continue;
+      final values = <String, Object?>{
+        'title': title,
+        'minutes': ((item['minutes'] as num?)?.toInt() ?? 9 * 60)
+            .clamp(0, 1439)
+            .toInt(),
+        'weekdays': ((item['weekdays'] as num?)?.toInt() ?? 0x7F)
+            .clamp(1, 0x7F)
+            .toInt(),
+        'enabled': item['enabled'] == true || item['enabled'] == 1 ? 1 : 0,
+        'created_at':
+            (item['created_at'] ?? DateTime.now().toIso8601String())
+                .toString(),
+      };
+      final id = (item['id'] as num?)?.toInt();
+      if (id != null && id > 0) values['id'] = id;
+      await txn.insert(
+        'reminders',
+        values,
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
     }
   }
 

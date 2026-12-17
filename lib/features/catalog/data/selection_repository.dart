@@ -1,6 +1,7 @@
 import 'package:sqflite/sqflite.dart';
 
 import 'package:project_hp/core/database/app_database.dart';
+import 'package:project_hp/features/catalog/domain/entities/trauma_details.dart';
 
 /// Выбранные болезни, симптомы и активности вместе с параметрами.
 class SelectionRepository {
@@ -139,6 +140,77 @@ class SelectionRepository {
     };
   }
 
+  Future<Map<int, TraumaDetails>> getTraumaDetails() async {
+    final db = await _db;
+    final rows = await db.query(
+      'selected_traumas',
+      columns: [
+        'trauma_id',
+        'param',
+        'started_at',
+        'duration_days',
+      ],
+    );
+    return {
+      for (final row in rows)
+        (row['trauma_id'] as num).toInt(): TraumaDetails(
+          param: (row['param'] as num?)?.toDouble() ?? 1.0,
+          startedAt: DateTime.tryParse(row['started_at'] as String? ?? ''),
+          durationDays: (row['duration_days'] as num?)?.toInt(),
+        ),
+    };
+  }
+
+  /// Сохраняет симптом вместе с интенсивностью и необязательными
+  /// датой начала/длительностью.
+  Future<void> saveTraumaTracking(
+    int id, {
+    required double param,
+    DateTime? startedAt,
+    int? durationDays,
+  }) async {
+    final db = await _db;
+    final startIso = startedAt == null
+        ? null
+        : DateTime(startedAt.year, startedAt.month, startedAt.day)
+            .toIso8601String();
+    final duration =
+        (durationDays != null && durationDays > 0) ? durationDays : null;
+    await db.transaction((txn) async {
+      final existing = await txn.query(
+        'selected_traumas',
+        columns: ['trauma_id'],
+        where: 'trauma_id = ?',
+        whereArgs: [id],
+        limit: 1,
+      );
+      if (existing.isNotEmpty) {
+        await txn.update(
+          'selected_traumas',
+          {
+            'param': param,
+            'started_at': startIso,
+            'duration_days': duration,
+          },
+          where: 'trauma_id = ?',
+          whereArgs: [id],
+        );
+      } else {
+        final maxRows = await txn.rawQuery(
+          'SELECT COALESCE(MAX(sort_order), -1) + 1 AS next FROM selected_traumas',
+        );
+        final order = (maxRows.first['next'] as num?)?.toInt() ?? 0;
+        await txn.insert('selected_traumas', {
+          'trauma_id': id,
+          'param': param,
+          'sort_order': order,
+          'started_at': startIso,
+          'duration_days': duration,
+        });
+      }
+    });
+  }
+
   Future<double?> getTraumaParam(int id) async {
     final db = await _db;
     final rows = await db.query(
@@ -202,19 +274,26 @@ class SelectionRepository {
     await db.transaction((txn) async {
       final rows = await txn.query(
         'selected_traumas',
-        columns: ['trauma_id', 'param'],
+        columns: [
+          'trauma_id',
+          'param',
+          'started_at',
+          'duration_days',
+        ],
       );
-      final params = {
-        for (final row in rows)
-          (row['trauma_id'] as num).toInt(): (row['param'] as num).toDouble(),
+      final byId = {
+        for (final row in rows) (row['trauma_id'] as num).toInt(): row,
       };
       await txn.delete('selected_traumas');
       for (var i = 0; i < unique.length; i++) {
         final id = unique[i];
+        final previous = byId[id];
         await txn.insert('selected_traumas', {
           'trauma_id': id,
-          'param': params[id] ?? 1.0,
+          'param': (previous?['param'] as num?)?.toDouble() ?? 1.0,
           'sort_order': i,
+          'started_at': previous?['started_at'],
+          'duration_days': previous?['duration_days'],
         });
       }
     });

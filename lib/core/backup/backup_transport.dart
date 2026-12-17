@@ -1,10 +1,8 @@
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
-import 'package:share_plus/share_plus.dart';
+
+import 'package:project_hp/core/files/file_sharer.dart';
 
 class PickedBackupFile {
   final String name;
@@ -26,19 +24,21 @@ abstract class BackupTransport {
 }
 
 class LocalShareBackupTransport implements BackupTransport {
+  LocalShareBackupTransport({FileSharer? fileSharer})
+      : _fileSharer = fileSharer ?? LocalFileSharer();
+
+  final FileSharer _fileSharer;
+
   @override
   Future<void> shareEncryptedBackup(
     Uint8List bytes, {
     required String fileName,
   }) async {
-    final dir = await getTemporaryDirectory();
-    final file = File(p.join(dir.path, fileName));
-    await file.writeAsBytes(bytes, flush: true);
-    await SharePlus.instance.share(
-      ShareParams(
-        files: [XFile(file.path, mimeType: 'application/json')],
-        subject: 'My HP — зашифрованный бэкап',
-      ),
+    await _fileSharer.shareBytes(
+      bytes,
+      fileName: fileName,
+      mimeType: 'application/json',
+      subject: 'My HP — зашифрованный бэкап',
     );
   }
 

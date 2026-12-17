@@ -6,7 +6,10 @@ import 'package:project_hp/core/theme/app_theme.dart';
 import 'package:project_hp/core/presentation/widgets/glass.dart';
 
 class DiaryEntrySheet extends ConsumerStatefulWidget {
-  const DiaryEntrySheet({super.key});
+  /// Если задано, запись сохраняется на этот календарный день.
+  final DateTime? date;
+
+  const DiaryEntrySheet({super.key, this.date});
 
   @override
   ConsumerState<DiaryEntrySheet> createState() => _DiaryEntrySheetState();
@@ -27,11 +30,24 @@ class _DiaryEntrySheetState extends ConsumerState<DiaryEntrySheet> {
 
   Future<void> _save() async {
     setState(() => _saving = true);
+    final selected = widget.date;
+    final now = DateTime.now();
+    final date = selected == null
+        ? null
+        : DateTime(
+            selected.year,
+            selected.month,
+            selected.day,
+            now.hour,
+            now.minute,
+            now.second,
+          );
     await ref.read(diaryProvider.notifier).addEntry(
           mood: _mood,
           energy: _energy,
           sleepHours: _sleep,
           note: _noteController.text,
+          date: date,
         );
     if (!mounted) return;
     Navigator.pop(context, true);

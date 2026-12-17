@@ -30,8 +30,9 @@ class AppDatabase {
     final path = overridePath ?? p.join(await getDatabasesPath(), 'my_hp.db');
     final db = await openDatabase(
       path,
-      version: 1,
+      version: 2,
       onCreate: _onCreate,
+      onUpgrade: _onUpgrade,
       onOpen: _onOpen,
     );
     _db = db;
@@ -73,7 +74,9 @@ class AppDatabase {
       CREATE TABLE selected_traumas (
         trauma_id INTEGER PRIMARY KEY,
         param REAL NOT NULL,
-        sort_order INTEGER NOT NULL
+        sort_order INTEGER NOT NULL,
+        started_at TEXT,
+        duration_days INTEGER
       )
     ''');
     await db.execute('''
@@ -119,6 +122,16 @@ class AppDatabase {
         created_at TEXT NOT NULL
       )
     ''');
+    await db.execute('''
+      CREATE TABLE reminders (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        minutes INTEGER NOT NULL,
+        weekdays INTEGER NOT NULL,
+        enabled INTEGER NOT NULL,
+        created_at TEXT NOT NULL
+      )
+    ''');
     await db.execute(
       'CREATE INDEX idx_ai_messages_conversation '
       'ON ai_messages(conversation_id, created_at)',
@@ -129,6 +142,27 @@ class AppDatabase {
     await db.execute(
       'CREATE INDEX idx_diary_date ON diary_entries(date)',
     );
+  }
+
+  Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 2) {
+      await db.execute(
+        'ALTER TABLE selected_traumas ADD COLUMN started_at TEXT',
+      );
+      await db.execute(
+        'ALTER TABLE selected_traumas ADD COLUMN duration_days INTEGER',
+      );
+      await db.execute('''
+        CREATE TABLE IF NOT EXISTS reminders (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          title TEXT NOT NULL,
+          minutes INTEGER NOT NULL,
+          weekdays INTEGER NOT NULL,
+          enabled INTEGER NOT NULL,
+          created_at TEXT NOT NULL
+        )
+      ''');
+    }
   }
 
   Future<void> _onOpen(Database db) async {
