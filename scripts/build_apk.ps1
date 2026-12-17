@@ -1,8 +1,29 @@
+param(
+  [string]$ProxyUrl = ''
+)
+
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\env.ps1"
 $root = Split-Path $PSScriptRoot -Parent
 Set-Location $root
-flutter build apk --release
-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-Copy-Item "$root\build\app\outputs\flutter-apk\app-release.apk" "$root\apk\my_hp_v2.apk" -Force
-Write-Host 'APK: apk\my_hp_v2.apk' -ForegroundColor Green
+
+# Production-сборка идёт через AI-прокси: ключ провайдера в APK не попадает.
+$flutterArgs = @(
+  'build', 'apk', '--release',
+  '--dart-define=AI_USE_PROXY=true'
+)
+if ($ProxyUrl -ne '') {
+  $flutterArgs += "--dart-define=AI_PROXY_URL=$ProxyUrl"
+}
+
+# Gradle/Flutter могут писать предупреждения в stderr — не считаем их фатальной ошибкой.
+$ErrorActionPreference = 'Continue'
+& flutter @flutterArgs
+$flutterExitCode = $LASTEXITCODE
+$ErrorActionPreference = 'Stop'
+if ($flutterExitCode -ne 0) { exit $flutterExitCode }
+
+$apk = "$root\build\app\outputs\flutter-apk\app-release.apk"
+Copy-Item $apk "$root\apk\my_hp_v2.apk" -Force
+Copy-Item $apk "$root\apk\my_hp_no_key.apk" -Force
+Write-Host 'APK: apk\my_hp_v2.apk, apk\my_hp_no_key.apk' -ForegroundColor Green

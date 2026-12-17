@@ -1,0 +1,15 @@
+{
+  "name": "my-hp-ai-proxy",
+  "version": "1.0.0",
+  "private": true,
+  "description": "OpenAI-compatible AI proxy for My HP production builds (keeps provider key off-device).",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

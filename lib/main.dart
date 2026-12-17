@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'providers/theme_provider.dart';
-import 'providers/user_provider.dart';
-import 'screens/main_screen.dart';
-import 'screens/onboarding_screen.dart';
-import 'theme/app_theme.dart';
-import 'widgets/glass.dart';
+import 'package:project_hp/core/theme/theme_provider.dart';
+import 'package:project_hp/features/profile/presentation/user_provider.dart';
+import 'package:project_hp/core/app/main_screen.dart';
+import 'package:project_hp/features/onboarding/presentation/onboarding_screen.dart';
+import 'package:project_hp/core/theme/app_theme.dart';
+import 'package:project_hp/core/presentation/widgets/glass.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();

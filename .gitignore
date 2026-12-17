@@ -1,4 +1,4 @@
-# Flutter
+﻿# Flutter
 .dart_tool/
 .flutter-plugins
 .flutter-plugins-dependencies
@@ -16,8 +16,14 @@ key.properties
 .idea/
 .vscode/
 
+# Python tools
+__pycache__/
+*.pyc
+
 
 # Secrets
 *.env
+.env
 secrets/
-lib/config/ai_secrets.dart
+lib/core/config/ai_secrets.dart
+server/ai_proxy/.env

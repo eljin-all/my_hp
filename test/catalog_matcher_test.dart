@@ -1,7 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:project_hp/models/ai_models.dart';
-import 'package:project_hp/models/disease.dart';
-import 'package:project_hp/services/catalog_matcher.dart';
+import 'package:project_hp/features/ai/domain/entities/ai_models.dart';
+import 'package:project_hp/features/catalog/domain/entities/activity.dart';
+import 'package:project_hp/features/catalog/domain/entities/disease.dart';
+import 'package:project_hp/features/catalog/domain/entities/trauma.dart';
+import 'package:project_hp/features/catalog/domain/services/catalog_matcher.dart';
 
 void main() {
   final diseases = [
@@ -19,12 +21,24 @@ void main() {
     ),
   ];
   final traumas = [
-    {'id': 52, 'name': 'Головная боль', 'minus_hp': 3, 'scale_type': 0},
-    {'id': 32, 'name': 'Ожоги', 'minus_hp': 70, 'scale_type': 1},
+    const Trauma(
+      id: 52,
+      name: 'Головная боль',
+      minusHp: 3,
+      scaleType: 0,
+      system: '',
+    ),
+    const Trauma(
+      id: 32,
+      name: 'Ожоги',
+      minusHp: 70,
+      scaleType: 1,
+      system: 'skin',
+    ),
   ];
   final activities = [
-    {'id': 7, 'name': 'Бег', 'hp': 10},
-    {'id': 1, 'name': 'Прогулка', 'hp': 5},
+    const Activity(id: 7, name: 'Бег', hp: 10),
+    const Activity(id: 1, name: 'Прогулка', hp: 5),
   ];
 
   test('находит симптом по свободному тексту', () {
@@ -34,7 +48,7 @@ void main() {
       traumas: traumas,
       activities: activities,
     );
-    expect(candidates.traumas.map((e) => e['name']), contains('Головная боль'));
+    expect(candidates.traumas.map((e) => e.name), contains('Головная боль'));
   });
 
   test('находит активность и частоту', () {
