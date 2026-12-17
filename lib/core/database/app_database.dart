@@ -30,7 +30,7 @@ class AppDatabase {
     final path = overridePath ?? p.join(await getDatabasesPath(), 'my_hp.db');
     final db = await openDatabase(
       path,
-      version: 2,
+      version: 3,
       onCreate: _onCreate,
       onUpgrade: _onUpgrade,
       onOpen: _onOpen,
@@ -132,6 +132,7 @@ class AppDatabase {
         created_at TEXT NOT NULL
       )
     ''');
+    await _createMedicationTables(db);
     await db.execute(
       'CREATE INDEX idx_ai_messages_conversation '
       'ON ai_messages(conversation_id, created_at)',
@@ -163,6 +164,39 @@ class AppDatabase {
         )
       ''');
     }
+    if (oldVersion < 3) {
+      await _createMedicationTables(db);
+    }
+  }
+
+  Future<void> _createMedicationTables(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS medications (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        dosage TEXT NOT NULL,
+        notes TEXT NOT NULL,
+        start_date TEXT NOT NULL,
+        end_date TEXT,
+        times TEXT NOT NULL,
+        remind INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS medication_intakes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        medication_id INTEGER NOT NULL,
+        date TEXT NOT NULL,
+        minutes INTEGER NOT NULL,
+        taken_at TEXT NOT NULL,
+        UNIQUE(medication_id, date, minutes)
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_medication_intakes_date '
+      'ON medication_intakes(date)',
+    );
   }
 
   Future<void> _onOpen(Database db) async {

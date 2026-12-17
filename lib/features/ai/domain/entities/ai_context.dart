@@ -21,6 +21,29 @@ class AiUserContext {
       'вес ${weight.toStringAsFixed(1)} кг, ИМТ ${bmi.toStringAsFixed(1)}';
 }
 
+class AiMedicationCourse {
+  final int id;
+  final String name;
+  final String dosage;
+  final List<int> times;
+
+  const AiMedicationCourse({
+    required this.id,
+    required this.name,
+    required this.dosage,
+    required this.times,
+  });
+
+  static String timeLabel(int minutes) {
+    final hour = (minutes ~/ 60).clamp(0, 23).toString().padLeft(2, '0');
+    final minute = (minutes % 60).clamp(0, 59).toString().padLeft(2, '0');
+    return '$hour:$minute';
+  }
+
+  List<String> get timeLabels =>
+      times.map(timeLabel).toList(growable: false);
+}
+
 class AiContext {
   final String gender;
   final AiUserContext? user;
@@ -30,6 +53,7 @@ class AiContext {
   final List<DiaryEntry> recentDiary;
   final CatalogCandidates candidates;
   final String userText;
+  final List<AiMedicationCourse> medicationCourses;
 
   const AiContext({
     required this.gender,
@@ -40,6 +64,7 @@ class AiContext {
     required this.recentDiary,
     required this.candidates,
     required this.userText,
+    this.medicationCourses = const [],
   });
 
   String get selectedSummary =>

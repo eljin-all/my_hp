@@ -7,7 +7,7 @@ import 'package:project_hp/features/ai/domain/entities/ai_context.dart';
 /// При изменении правил/формата поднимайте [version] и прогоняйте
 /// eval-тесты в `test/ai_eval_test.dart`.
 class AiPromptBuilder {
-  static const String version = 'my_hp_assistant_v3';
+  static const String version = 'my_hp_assistant_v4';
 
   static const Map<String, dynamic> outputJsonSchema = {
     'type': 'object',
@@ -47,6 +47,18 @@ class AiPromptBuilder {
         'type': 'array',
         'items': {'type': 'string'},
       },
+      'medication_marks': {
+        'type': 'array',
+        'items': {
+          'type': 'object',
+          'required': ['course_id', 'time', 'reason'],
+          'properties': {
+            'course_id': {'type': 'integer'},
+            'time': {'type': 'string'},
+            'reason': {'type': 'string'},
+          },
+        },
+      },
     },
   };
 
@@ -76,6 +88,14 @@ class AiPromptBuilder {
               'hp': a.hp,
             })
         .toList();
+    final medicationCatalog = context.medicationCourses
+        .map((course) => {
+              'course_id': course.id,
+              'name': course.name,
+              'dosage': course.dosage,
+              'times': course.timeLabels,
+            })
+        .toList();
 
     final userContext = context.user?.summary ?? 'профиль не заполнен';
 
@@ -91,7 +111,8 @@ class AiPromptBuilder {
 6. Не предлагай активность, если пользователь говорит, что не делал её или не может делать.
 7. Если ничего подходящего нет — верни пустой suggestions и объясни в reply.
 8. reply — короткий дружелюбный текст на русском, 1–2 предложения. Если possible_diseases не пуст, напомни, что это не диагноз и стоит обсудить с врачом.
-9. Ответ — ТОЛЬКО валидный JSON, без markdown и лишнего текста.
+9. Ты не назначаешь и не меняешь лекарства и не рекомендуешь начинать или отменять препараты. Если пользователь пишет, что принял лекарство из списка активных курсов, можешь предложить отметить приём в medication_marks: course_id (только из списка ниже), time (время из расписания курса, если понятно, иначе пустая строка), reason (коротко, почему). Не придумывай препараты и не предлагай лекарства, которых нет в списке активных курсов. Если пользователь не упоминает приём лекарства — верни пустой массив medication_marks.
+10. Ответ — ТОЛЬКО валидный JSON, без markdown и лишнего текста.
 
 Формат JSON:
 {
@@ -115,7 +136,14 @@ class AiPromptBuilder {
       "reason": "почему это возможная причина симптомов"
     }
   ],
-  "unmatched": ["что не нашлось в каталоге"]
+  "unmatched": ["что не нашлось в каталоге"],
+  "medication_marks": [
+    {
+      "course_id": 1,
+      "time": "08:00",
+      "reason": "пользователь написал, что принял препарат"
+    }
+  ]
 }
 
 Параметры:
@@ -137,6 +165,9 @@ ${jsonEncode(traumaCatalog)}
 
 Каталог болезней (только эти id можно предлагать):
 ${jsonEncode(diseaseCatalog)}
+
+Активные курсы лекарств (только эти course_id можно использовать в medication_marks):
+${jsonEncode(medicationCatalog)}
 ''';
   }
 }

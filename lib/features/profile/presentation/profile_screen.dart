@@ -19,6 +19,8 @@ import 'package:project_hp/core/di/providers.dart';
 import 'package:project_hp/core/theme/theme_provider.dart';
 import 'package:project_hp/features/ai/presentation/ai_chat_controller.dart';
 import 'package:project_hp/features/calendar/presentation/health_calendar_screen.dart';
+import 'package:project_hp/features/medications/presentation/medications_provider.dart';
+import 'package:project_hp/features/medications/presentation/medications_screen.dart';
 import 'package:project_hp/features/profile/presentation/user_provider.dart';
 import 'package:project_hp/features/reminders/presentation/reminders_provider.dart';
 import 'package:project_hp/features/reminders/presentation/reminders_screen.dart';
@@ -53,6 +55,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final diary = ref.watch(diaryProvider).valueOrNull ?? [];
     final emergency = ref.watch(emergencySettingsProvider).valueOrNull;
     final themeMode = ref.watch(themeModeProvider);
+    final medications = ref.watch(medicationsProvider).valueOrNull;
+    final now = DateTime.now();
+    final activeMedications = medications?.activeCount(now) ?? 0;
 
     return SingleChildScrollView(
       physics: const BouncingScrollPhysics(),
@@ -236,6 +241,21 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             subtitle: 'Привычки, которые дают HP',
             trailing: '${health?.selectedActivities.length ?? 0}',
             onTap: () => _openSelected('activities', 'Мои активности'),
+          ),
+          const SizedBox(height: 8),
+          _ProfileTile(
+            icon: Icons.medication_rounded,
+            color: AppPalette.pink,
+            title: 'Лекарства и курсы',
+            subtitle: activeMedications > 0
+                ? 'Активных курсов: $activeMedications'
+                : 'Курсы, расписание и отметки о приёме',
+            trailing: medications == null || medications.courses.isEmpty
+                ? null
+                : '${medications.courses.length}',
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const MedicationsScreen()),
+            ),
           ),
           const SizedBox(height: 8),
           _ProfileTile(
@@ -691,8 +711,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       final confirmed = await showConfirmDialog(
         context,
         title: 'Заменить текущие данные?',
-        message: 'Профиль, дневник, история HP, выбранные записи и AI-чаты '
-            'будут заменены содержимым бэкапа «${picked.name}».',
+        message: 'Профиль, дневник, история HP, выбранные записи, лекарства '
+            'и AI-чаты будут заменены содержимым бэкапа «${picked.name}».',
         confirmLabel: 'Восстановить',
       );
       if (!confirmed || !mounted) return;
@@ -721,6 +741,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       ref.invalidate(aiChatControllerProvider);
       ref.invalidate(remindersProvider);
       ref.read(remindersProvider);
+      ref.invalidate(medicationsProvider);
+      ref.read(medicationsProvider);
     } on BackupException catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

@@ -2,6 +2,7 @@ import 'package:project_hp/features/ai/domain/entities/ai_context.dart';
 import 'package:project_hp/features/ai/domain/services/catalog_retriever.dart';
 import 'package:project_hp/features/diary/domain/entities/diary_entry.dart';
 import 'package:project_hp/features/hp/domain/entities/health_state.dart';
+import 'package:project_hp/features/medications/domain/entities/medication_course.dart';
 
 /// Собирает компактный контекст для одного запроса к AI:
 /// профиль, HP, выбранные записи, последние записи дневника и
@@ -15,10 +16,24 @@ class AiContextBuilder {
     required String text,
     required HealthState health,
     required List<DiaryEntry> diary,
+    List<MedicationCourse> medicationCourses = const [],
+    DateTime? now,
   }) async {
     final user = health.user;
     final gender = user?.gender ?? 'male';
     final candidates = await _catalog.retrieve(text: text, gender: gender);
+    final moment = now ?? DateTime.now();
+    final activeMedications = medicationCourses
+        .where((course) => course.id != null && course.isActiveOn(moment))
+        .map(
+          (course) => AiMedicationCourse(
+            id: course.id!,
+            name: course.name,
+            dosage: course.dosage,
+            times: course.sortedTimes,
+          ),
+        )
+        .toList();
 
     final selected = <String>[
       ...health.selectedDiseases.map((d) => 'болезнь: ${d.name}'),
@@ -43,6 +58,7 @@ class AiContextBuilder {
       recentDiary: diary.take(3).toList(),
       candidates: candidates,
       userText: text,
+      medicationCourses: activeMedications,
     );
   }
 }

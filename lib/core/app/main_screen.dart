@@ -9,6 +9,7 @@ import 'package:project_hp/core/presentation/widgets/bottom_nav.dart';
 import 'package:project_hp/core/presentation/widgets/glass.dart';
 import 'package:project_hp/features/ai/presentation/ai_assistant_screen.dart';
 import 'package:project_hp/features/home/presentation/home_tab.dart';
+import 'package:project_hp/features/medications/presentation/medications_provider.dart';
 import 'package:project_hp/features/profile/presentation/profile_screen.dart';
 import 'package:project_hp/features/reminders/presentation/reminders_provider.dart';
 import 'package:project_hp/features/catalog/presentation/state_screen.dart';
@@ -33,6 +34,8 @@ class _MainScreenState extends ConsumerState<MainScreen>
       _saveHpAndCheck();
       // Синхронизируем расписание напоминаний при запуске.
       ref.read(remindersProvider);
+      // И планировщик напоминаний о приёме лекарств.
+      ref.read(medicationsProvider);
     });
   }
 

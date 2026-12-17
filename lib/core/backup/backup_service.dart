@@ -111,6 +111,11 @@ class BackupService {
             orderBy: 'created_at ASC, rowid ASC',
           ),
           'reminders': await table('reminders', orderBy: 'id ASC'),
+          'medications': await table('medications', orderBy: 'id ASC'),
+          'medication_intakes': await table(
+            'medication_intakes',
+            orderBy: 'date ASC, minutes ASC, id ASC',
+          ),
         },
       };
     });
@@ -119,6 +124,8 @@ class BackupService {
   Future<void> _applySnapshot(Map<String, dynamic> data) async {
     final db = await _database.database;
     await db.transaction((txn) async {
+      await txn.delete('medication_intakes');
+      await txn.delete('medications');
       await txn.delete('reminders');
       await txn.delete('ai_messages');
       await txn.delete('ai_conversations');
@@ -172,6 +179,7 @@ class BackupService {
       await _restoreHpHistory(txn, data['hp_history']);
       await _restoreAi(txn, data);
       await _restoreReminders(txn, data['reminders']);
+      await _restoreMedications(txn, data);
     });
   }
 
@@ -299,6 +307,81 @@ class BackupService {
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
     }
+  }
+
+  Future<void> _restoreMedications(
+    Transaction txn,
+    Map<String, dynamic> data,
+  ) async {
+    final courses = data['medications'];
+    if (courses is List) {
+      for (final item in courses.whereType<Map>()) {
+        final name = (item['name'] ?? '').toString().trim();
+        if (name.isEmpty) continue;
+        final start = _validDateKey(item['start_date']) ??
+            _validDateKey(DateTime.now())!;
+        var end = _validDateKey(item['end_date']);
+        if (end != null && end.compareTo(start) < 0) end = start;
+        final values = <String, Object?>{
+          'name': name,
+          'dosage': (item['dosage'] ?? '').toString(),
+          'notes': (item['notes'] ?? '').toString(),
+          'start_date': start,
+          'end_date': end,
+          'times': (item['times'] ?? '[540]').toString(),
+          'remind': item['remind'] == false || item['remind'] == 0 ? 0 : 1,
+          'created_at':
+              (item['created_at'] ?? DateTime.now().toIso8601String())
+                  .toString(),
+        };
+        final id = (item['id'] as num?)?.toInt();
+        if (id != null && id > 0) values['id'] = id;
+        await txn.insert(
+          'medications',
+          values,
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+    }
+    final intakes = data['medication_intakes'];
+    if (intakes is List) {
+      final courseIds = (await txn.query('medications', columns: ['id']))
+          .map((row) => (row['id'] as num).toInt())
+          .toSet();
+      for (final item in intakes.whereType<Map>()) {
+        final medicationId = (item['medication_id'] as num?)?.toInt();
+        if (medicationId == null || !courseIds.contains(medicationId)) {
+          continue;
+        }
+        final date = _validDateKey(item['date']);
+        if (date == null) continue;
+        final minutes =
+            ((item['minutes'] as num?)?.toInt() ?? 0).clamp(0, 1439).toInt();
+        await txn.insert(
+          'medication_intakes',
+          {
+            'medication_id': medicationId,
+            'date': date,
+            'minutes': minutes,
+            'taken_at':
+                (item['taken_at'] ?? DateTime.now().toIso8601String())
+                    .toString(),
+          },
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+    }
+  }
+
+  static String? _validDateKey(dynamic value) {
+    final raw = value?.toString().trim();
+    if (raw == null || raw.isEmpty) return null;
+    final parsed = DateTime.tryParse(raw);
+    if (parsed == null) return null;
+    final year = parsed.year.toString().padLeft(4, '0');
+    final month = parsed.month.toString().padLeft(2, '0');
+    final day = parsed.day.toString().padLeft(2, '0');
+    return '$year-$month-$day';
   }
 
   Future<void> _restoreAi(

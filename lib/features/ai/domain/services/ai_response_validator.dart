@@ -41,16 +41,71 @@ class AiResponseValidator {
     }
 
     final reply = _string(json['reply']).trim();
+    final medicationMarks = _parseMedicationMarks(json, context);
     return AiResult(
       reply: reply.isEmpty ? 'Вот что можно добавить в дневник.' : reply,
       summary: _string(json['summary']).trim(),
       suggestions: suggestions,
       possibleDiseases: possibleDiseases,
       unmatched: unmatched,
+      medicationMarks: medicationMarks,
       model: model,
       promptVersion: promptVersion,
       latencyMs: latencyMs,
     );
+  }
+
+  List<AiMedicationMark> _parseMedicationMarks(
+    Map<String, dynamic> json,
+    AiContext context,
+  ) {
+    final marks = <AiMedicationMark>[];
+    final raw = json['medication_marks'];
+    if (raw is! List) return marks;
+    final coursesById = {
+      for (final course in context.medicationCourses) course.id: course,
+    };
+    final seen = <String>{};
+    for (final item in raw) {
+      if (item is! Map) continue;
+      final map = Map<String, dynamic>.from(item);
+      final courseId = int.tryParse(_string(map['course_id']).trim());
+      if (courseId == null) continue;
+      final course = coursesById[courseId];
+      if (course == null) continue;
+      int? minutes;
+      final parsedTime = _parseTime(_string(map['time']).trim());
+      if (parsedTime != null && course.times.contains(parsedTime)) {
+        minutes = parsedTime;
+      } else if (parsedTime != null) {
+        continue;
+      } else if (course.times.length == 1) {
+        minutes = course.times.first;
+      }
+      final key = '$courseId:${minutes ?? -1}';
+      if (!seen.add(key)) continue;
+      marks.add(
+        AiMedicationMark(
+          courseId: course.id,
+          courseName: course.name,
+          dosage: course.dosage,
+          minutes: minutes,
+          reason: _string(map['reason']).trim(),
+        ),
+      );
+      if (marks.length >= 3) break;
+    }
+    return marks;
+  }
+
+  static int? _parseTime(String value) {
+    final match = RegExp(r'^(\d{1,2}):(\d{2})$').firstMatch(value);
+    if (match == null) return null;
+    final hour = int.tryParse(match.group(1)!);
+    final minute = int.tryParse(match.group(2)!);
+    if (hour == null || minute == null) return null;
+    if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
+    return hour * 60 + minute;
   }
 
   Map<String, dynamic> extractJson(String content) {

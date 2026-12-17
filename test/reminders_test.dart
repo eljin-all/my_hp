@@ -27,6 +27,18 @@ class _FakeReminderScheduler implements ReminderScheduler {
   Future<void> cancelReminder(int reminderId) async {
     cancelled.add(reminderId);
   }
+
+  @override
+  Future<void> scheduleMedicationReminder({
+    required int medicationId,
+    required int slotIndex,
+    required String title,
+    required String body,
+    required int minutes,
+  }) async {}
+
+  @override
+  Future<void> cancelMedicationReminder(int medicationId) async {}
 }
 
 void main() {

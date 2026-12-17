@@ -7,6 +7,7 @@ import 'package:project_hp/features/ai/domain/services/ai_response_validator.dar
 import 'package:project_hp/features/catalog/domain/services/catalog_matcher.dart';
 import 'package:project_hp/features/diary/domain/entities/diary_entry.dart';
 import 'package:project_hp/features/hp/domain/entities/health_state.dart';
+import 'package:project_hp/features/medications/domain/entities/medication_course.dart';
 
 /// Use case одного AI-запроса: контекст → промпт → транспорт → валидация.
 /// Локальный офлайн-фолбэк живёт рядом и использует те же кандидаты каталога.
@@ -27,8 +28,14 @@ class SendAiMessage {
     required String text,
     required HealthState health,
     required List<DiaryEntry> diary,
+    List<MedicationCourse> medicationCourses = const [],
   }) {
-    return _contextBuilder.build(text: text, health: health, diary: diary);
+    return _contextBuilder.build(
+      text: text,
+      health: health,
+      diary: diary,
+      medicationCourses: medicationCourses,
+    );
   }
 
   Future<AiResult> execute({
@@ -68,7 +75,8 @@ class SendAiMessage {
       traumas: candidates.traumas,
       activities: candidates.activities,
     );
-    if (suggestions.isEmpty) {
+    final marks = _localMedicationMarks(context);
+    if (suggestions.isEmpty && marks.isEmpty) {
       return AiResult(
         reply: 'Пока не нашёл подходящих записей в справочнике. '
             'Попробуй описать подробнее или добавь запись вручную.',
@@ -76,12 +84,36 @@ class SendAiMessage {
         promptVersion: AiPromptBuilder.version,
       );
     }
+    final reply = suggestions.isEmpty
+        ? 'AI сейчас недоступен, но можно отметить приём лекарства из вашего курса.'
+        : 'AI сейчас недоступен, но по справочнику нашлось вот это. '
+            'Проверь и добавь только то, что подходит.';
     return AiResult(
-      reply: 'AI сейчас недоступен, но по справочнику нашлось вот это. '
-          'Проверь и добавь только то, что подходит.',
+      reply: reply,
       suggestions: suggestions,
+      medicationMarks: marks,
       isLocal: true,
       promptVersion: AiPromptBuilder.version,
     );
+  }
+
+  List<AiMedicationMark> _localMedicationMarks(AiContext context) {
+    final lower = context.userText.toLowerCase().replaceAll('ё', 'е');
+    final marks = <AiMedicationMark>[];
+    for (final course in context.medicationCourses) {
+      final name = course.name.toLowerCase().replaceAll('ё', 'е').trim();
+      if (name.length < 3 || !lower.contains(name)) continue;
+      marks.add(
+        AiMedicationMark(
+          courseId: course.id,
+          courseName: course.name,
+          dosage: course.dosage,
+          minutes: course.times.length == 1 ? course.times.first : null,
+          reason: 'Упомянуто в вашей записи',
+        ),
+      );
+      if (marks.length >= 3) break;
+    }
+    return marks;
   }
 }

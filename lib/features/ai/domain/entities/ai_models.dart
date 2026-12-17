@@ -1,3 +1,5 @@
+import 'package:project_hp/features/ai/domain/entities/ai_context.dart';
+
 enum AiSuggestionType { activity, trauma, disease }
 
 class AiSuggestion {
@@ -86,12 +88,55 @@ class AiSuggestion {
   }
 }
 
+class AiMedicationMark {
+  final int courseId;
+  final String courseName;
+  final String dosage;
+  final int? minutes;
+  final String reason;
+
+  const AiMedicationMark({
+    required this.courseId,
+    required this.courseName,
+    this.dosage = '',
+    this.minutes,
+    this.reason = '',
+  });
+
+  String get key => 'med:$courseId:${minutes ?? -1}';
+
+  String? get timeLabel =>
+      minutes == null ? null : AiMedicationCourse.timeLabel(minutes!);
+
+  Map<String, dynamic> toJson() => {
+        'courseId': courseId,
+        'courseName': courseName,
+        'dosage': dosage,
+        'minutes': minutes,
+        'reason': reason,
+      };
+
+  static AiMedicationMark? fromJson(Map<String, dynamic> json) {
+    final id = (json['courseId'] as num?)?.toInt() ??
+        int.tryParse(json['courseId']?.toString() ?? '');
+    if (id == null) return null;
+    return AiMedicationMark(
+      courseId: id,
+      courseName: (json['courseName'] ?? '').toString(),
+      dosage: (json['dosage'] ?? '').toString(),
+      minutes: (json['minutes'] as num?)?.toInt(),
+      reason: (json['reason'] ?? '').toString(),
+    );
+  }
+}
+
 class AiResult {
   final String reply;
   final String summary;
   final List<AiSuggestion> suggestions;
   final List<AiSuggestion> possibleDiseases;
   final List<String> unmatched;
+  final List<AiMedicationMark> medicationMarks;
   final bool isLocal;
   final String? model;
   final String? promptVersion;
@@ -103,6 +148,7 @@ class AiResult {
     this.suggestions = const [],
     this.possibleDiseases = const [],
     this.unmatched = const [],
+    this.medicationMarks = const [],
     this.isLocal = false,
     this.model,
     this.promptVersion,
@@ -115,6 +161,7 @@ class AiResult {
     List<AiSuggestion>? suggestions,
     List<AiSuggestion>? possibleDiseases,
     List<String>? unmatched,
+    List<AiMedicationMark>? medicationMarks,
     bool? isLocal,
     String? model,
     String? promptVersion,
@@ -126,6 +173,7 @@ class AiResult {
       suggestions: suggestions ?? this.suggestions,
       possibleDiseases: possibleDiseases ?? this.possibleDiseases,
       unmatched: unmatched ?? this.unmatched,
+      medicationMarks: medicationMarks ?? this.medicationMarks,
       isLocal: isLocal ?? this.isLocal,
       model: model ?? this.model,
       promptVersion: promptVersion ?? this.promptVersion,
@@ -138,6 +186,7 @@ class AiResult {
         'suggestions': suggestions.map((s) => s.toJson()).toList(),
         'possibleDiseases': possibleDiseases.map((s) => s.toJson()).toList(),
         'unmatched': unmatched,
+        'medicationMarks': medicationMarks.map((m) => m.toJson()).toList(),
         'isLocal': isLocal,
         'model': model,
         'promptVersion': promptVersion,
@@ -157,6 +206,16 @@ class AiResult {
     }
 
     final unmatchedRaw = meta['unmatched'];
+    final marksRaw = meta['medicationMarks'] ?? meta['medication_marks'];
+    final marks = marksRaw is List
+        ? marksRaw
+            .whereType<Map>()
+            .map(
+              (e) => AiMedicationMark.fromJson(Map<String, dynamic>.from(e)),
+            )
+            .whereType<AiMedicationMark>()
+            .toList()
+        : const <AiMedicationMark>[];
     return AiResult(
       reply: reply,
       summary: (meta['summary'] ?? '').toString(),
@@ -165,6 +224,7 @@ class AiResult {
       unmatched: unmatchedRaw is List
           ? unmatchedRaw.map((e) => e.toString()).toList()
           : const [],
+      medicationMarks: marks,
       isLocal: meta['isLocal'] == true,
       model: meta['model'] as String?,
       promptVersion: meta['promptVersion'] as String?,

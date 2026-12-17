@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:project_hp/core/config/ai_config.dart';
 import 'package:project_hp/core/presentation/widgets/glass.dart';
 import 'package:project_hp/core/theme/app_theme.dart';
+import 'package:project_hp/features/ai/domain/entities/ai_context.dart';
 import 'package:project_hp/features/ai/domain/entities/ai_message.dart';
 import 'package:project_hp/features/ai/domain/entities/ai_models.dart';
 import 'package:project_hp/features/ai/domain/services/safety_service.dart';
@@ -18,6 +19,7 @@ import 'package:project_hp/features/emergency/data/emergency_service.dart';
 import 'package:project_hp/features/emergency/presentation/emergency_provider.dart';
 import 'package:project_hp/features/hp/domain/entities/health_state.dart';
 import 'package:project_hp/features/hp/presentation/health_state_provider.dart';
+import 'package:project_hp/features/medications/presentation/medications_provider.dart';
 
 class AiAssistantScreen extends ConsumerStatefulWidget {
   const AiAssistantScreen({super.key});
@@ -76,6 +78,59 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
         curve: Curves.easeOutCubic,
       );
     });
+  }
+
+  Future<void> _applyMedicationMark(AiMedicationMark mark) async {
+    final meds = ref.read(medicationsProvider).valueOrNull;
+    final course = meds?.courseById(mark.courseId);
+    if (meds == null || course == null) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Курс лекарства не найден')),
+      );
+      return;
+    }
+    final now = DateTime.now();
+    final minutes = mark.minutes ?? _nearestMinutes(course.sortedTimes, now);
+    if (minutes == null) return;
+    try {
+      await ref.read(medicationsProvider.notifier).toggleIntake(
+            medicationId: mark.courseId,
+            date: now,
+            minutes: minutes,
+            taken: true,
+          );
+      ref.read(aiChatControllerProvider.notifier).markApplied(mark.key);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Приём «${course.name}» отмечен в '
+            '${AiMedicationCourse.timeLabel(minutes)}',
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось отметить приём: $error')),
+      );
+    }
+  }
+
+  static int? _nearestMinutes(List<int> times, DateTime now) {
+    if (times.isEmpty) return null;
+    final nowMinutes = now.hour * 60 + now.minute;
+    var best = times.first;
+    var bestDiff = (best - nowMinutes).abs();
+    for (final minutes in times.skip(1)) {
+      final diff = (minutes - nowMinutes).abs();
+      if (diff < bestDiff) {
+        best = minutes;
+        bestDiff = diff;
+      }
+    }
+    return best;
   }
 
   Future<void> _apply(AiSuggestion suggestion) async {
@@ -280,6 +335,46 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
                         ),
                       ),
                     ],
+                    if (chat.medicationMarks.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.medication_rounded,
+                            size: 18,
+                            color: AppPalette.pink,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            'Лекарства',
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'AI не назначает лечение. Можно отметить уже '
+                        'запланированный приём из вашего курса.',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: AppPalette.amber,
+                          fontWeight: FontWeight.w700,
+                          height: 1.35,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      ...chat.medicationMarks.map(
+                        (mark) => Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: _MedicationMarkCard(
+                            mark: mark,
+                            applied: chat.applied.contains(mark.key),
+                            onApply: () => _applyMedicationMark(mark),
+                          ),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,
@@ -456,6 +551,98 @@ class _MessageBubble extends StatelessWidget {
             fontWeight: FontWeight.w500,
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _MedicationMarkCard extends StatelessWidget {
+  final AiMedicationMark mark;
+  final bool applied;
+  final VoidCallback onApply;
+
+  const _MedicationMarkCard({
+    required this.mark,
+    required this.applied,
+    required this.onApply,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final time = mark.timeLabel;
+    final details = [
+      if (mark.dosage.trim().isNotEmpty) mark.dosage.trim(),
+      ?time,
+    ].join(' · ');
+    return GlassContainer(
+      padding: const EdgeInsets.all(14),
+      borderRadius: BorderRadius.circular(22),
+      tint: AppPalette.pink,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: AppPalette.pink.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(13),
+                ),
+                child: const Icon(
+                  Icons.medication_rounded,
+                  color: AppPalette.pink,
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      mark.courseName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    Text(
+                      details.isEmpty
+                          ? 'Приём из активного курса'
+                          : 'Приём из курса · $details',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: theme.colorScheme.onSurface
+                            .withValues(alpha: 0.5),
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (mark.reason.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              mark.reason,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                height: 1.35,
+              ),
+            ),
+          ],
+          const SizedBox(height: 10),
+          GlassButton(
+            label: applied ? 'Отмечено' : 'Отметить приём',
+            icon: applied ? Icons.check_rounded : Icons.done_rounded,
+            secondary: applied,
+            onTap: applied ? null : onApply,
+          ),
+        ],
       ),
     );
   }

@@ -11,6 +11,7 @@ import 'package:project_hp/features/ai/domain/entities/ai_models.dart';
 import 'package:project_hp/features/ai/presentation/ai_providers.dart';
 import 'package:project_hp/features/diary/presentation/diary_provider.dart';
 import 'package:project_hp/features/hp/presentation/health_state_provider.dart';
+import 'package:project_hp/features/medications/presentation/medications_provider.dart';
 
 const Object _unset = Object();
 
@@ -23,6 +24,7 @@ class AiChatState {
   final bool usedLocalFallback;
   final List<AiSuggestion> suggestions;
   final List<AiSuggestion> possibleDiseases;
+  final List<AiMedicationMark> medicationMarks;
   final Set<String> applied;
   final String? lastUserText;
   final bool cancelled;
@@ -36,6 +38,7 @@ class AiChatState {
     this.usedLocalFallback = false,
     this.suggestions = const [],
     this.possibleDiseases = const [],
+    this.medicationMarks = const [],
     this.applied = const {},
     this.lastUserText,
     this.cancelled = false,
@@ -50,6 +53,7 @@ class AiChatState {
     bool? usedLocalFallback,
     List<AiSuggestion>? suggestions,
     List<AiSuggestion>? possibleDiseases,
+    List<AiMedicationMark>? medicationMarks,
     Set<String>? applied,
     Object? lastUserText = _unset,
     bool? cancelled,
@@ -65,6 +69,7 @@ class AiChatState {
       usedLocalFallback: usedLocalFallback ?? this.usedLocalFallback,
       suggestions: suggestions ?? this.suggestions,
       possibleDiseases: possibleDiseases ?? this.possibleDiseases,
+      medicationMarks: medicationMarks ?? this.medicationMarks,
       applied: applied ?? this.applied,
       lastUserText: identical(lastUserText, _unset)
           ? this.lastUserText
@@ -110,6 +115,7 @@ class AiChatController extends AsyncNotifier<AiChatState> {
       messages: messages,
       suggestions: lastResult?.suggestions ?? const [],
       possibleDiseases: lastResult?.possibleDiseases ?? const [],
+      medicationMarks: lastResult?.medicationMarks ?? const [],
       usedLocalFallback: lastResult?.isLocal ?? false,
     );
   }
@@ -139,6 +145,14 @@ class AiChatController extends AsyncNotifier<AiChatState> {
         return;
       }
       final diary = ref.read(diaryProvider).valueOrNull ?? [];
+      var medications = ref.read(medicationsProvider).valueOrNull;
+      if (medications == null) {
+        try {
+          medications = await ref.read(medicationsProvider.future);
+        } catch (_) {
+          medications = const MedicationsState();
+        }
+      }
       final repo = ref.read(aiChatRepositoryProvider);
       final useCase = ref.read(sendAiMessageProvider);
       final client = ref.read(aiClientProvider);
@@ -170,6 +184,7 @@ class AiChatController extends AsyncNotifier<AiChatState> {
           usedLocalFallback: false,
           suggestions: const [],
           possibleDiseases: const [],
+          medicationMarks: const [],
           applied: <String>{},
           lastUserText: text,
           cancelled: false,
@@ -182,6 +197,7 @@ class AiChatController extends AsyncNotifier<AiChatState> {
           text: text,
           health: health,
           diary: diary,
+          medicationCourses: medications?.courses ?? const [],
         );
         activeToken.throwIfCancelled();
         final result = await useCase.execute(
@@ -320,6 +336,7 @@ class AiChatController extends AsyncNotifier<AiChatState> {
         usedLocalFallback: fallbackError,
         suggestions: result.suggestions,
         possibleDiseases: result.possibleDiseases,
+        medicationMarks: result.medicationMarks,
         applied: <String>{},
         cancelled: false,
       ),
@@ -349,6 +366,7 @@ class AiChatController extends AsyncNotifier<AiChatState> {
         usedLocalFallback: false,
         suggestions: const [],
         possibleDiseases: const [],
+        medicationMarks: const [],
         applied: <String>{},
         cancelled: true,
       ),
@@ -381,6 +399,7 @@ class AiChatController extends AsyncNotifier<AiChatState> {
         usedLocalFallback: false,
         suggestions: const [],
         possibleDiseases: const [],
+        medicationMarks: const [],
         applied: <String>{},
         cancelled: false,
       ),
