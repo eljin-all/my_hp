@@ -28,8 +28,10 @@
 	<true/>
 	<key>io.flutter.embedded_views_preview</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>My HP использует камеру, чтобы сфотографировать заключение врача для распознавания текста.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>My HP использует фото из галереи для аватара профиля.</string>
+	<string>My HP использует фото из галереи для аватара профиля и распознавания заключения врача.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>My HP сохраняет выбранный аватар в профиле.</string>
 	<key>UIApplicationSceneManifest</key>

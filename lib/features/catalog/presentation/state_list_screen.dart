@@ -20,6 +20,7 @@ import 'package:project_hp/core/theme/app_theme.dart';
 import 'package:project_hp/core/utils/dialogs.dart';
 import 'package:project_hp/core/utils/search_cache.dart';
 import 'package:project_hp/core/presentation/widgets/glass.dart';
+import 'package:project_hp/features/diagnosis_scan/presentation/diagnosis_scan_screen.dart';
 
 class StateListScreen extends ConsumerStatefulWidget {
   final String type;
@@ -191,6 +192,15 @@ class _StateListScreenState extends ConsumerState<StateListScreen> {
                     ),
                     onChanged: _onSearchChanged,
                   ),
+                  if (widget.type == 'diseases') ...[
+                    const SizedBox(height: 10),
+                    GlassButton(
+                      label: 'Распознать диагноз по фото',
+                      icon: Icons.document_scanner_rounded,
+                      secondary: true,
+                      onTap: _openDiagnosisScan,
+                    ),
+                  ],
                   const SizedBox(height: 10),
                   Row(
                     children: [
@@ -259,6 +269,12 @@ class _StateListScreenState extends ConsumerState<StateListScreen> {
             ),
         ],
       ),
+    );
+  }
+
+  void _openDiagnosisScan() {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const DiagnosisScanScreen()),
     );
   }
 
