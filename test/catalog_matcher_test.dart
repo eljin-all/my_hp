@@ -81,4 +81,48 @@ void main() {
       isTrue,
     );
   });
+
+  test('resolveDisease находит болезнь по коду и названию', () {
+    final catalog = [
+      ...diseases,
+      Disease(
+        id: 'N05_f',
+        name: 'Нефротический синдром',
+        hp: 55,
+        system: 'genitourinary_system_female',
+      ),
+    ];
+    expect(
+      CatalogMatcher.resolveDisease(
+        code: 'J10',
+        name: '',
+        diseases: catalog,
+      )?.id,
+      'J10',
+    );
+    expect(
+      CatalogMatcher.resolveDisease(
+        code: 'N05',
+        name: '',
+        diseases: catalog,
+      )?.id,
+      'N05_f',
+    );
+    expect(
+      CatalogMatcher.resolveDisease(
+        code: '',
+        name: 'Гипертония',
+        diseases: catalog,
+      )?.id,
+      'I10',
+    );
+    expect(
+      CatalogMatcher.resolveDisease(
+        code: '',
+        name: 'несуществующая болезнь',
+        diseases: catalog,
+      ),
+      isNull,
+    );
+  });
 }

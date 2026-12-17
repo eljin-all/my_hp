@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:model_viewer_plus/model_viewer_plus.dart';
@@ -7,9 +9,11 @@ import '../models/disease.dart';
 import '../providers/diseases_provider.dart';
 import '../providers/health_state_provider.dart';
 import '../services/hp_service.dart';
+import '../state/health_state.dart';
 import '../state/model_state.dart';
 import '../theme/app_theme.dart';
 import '../utils/dialogs.dart';
+import '../utils/search_cache.dart';
 import '../widgets/glass.dart';
 
 class SystemViewScreen extends ConsumerStatefulWidget {
@@ -23,12 +27,49 @@ class SystemViewScreen extends ConsumerStatefulWidget {
 
 class _SystemViewScreenState extends ConsumerState<SystemViewScreen> {
   final _searchController = TextEditingController();
+  Timer? _searchDebounce;
   String _searchQuery = '';
+  List<Disease>? _cachedDiseases;
+  List<Disease>? _cachedSource;
+  String _cachedQuery = '';
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _onSearchChanged(String value) {
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 200), () {
+      if (!mounted) return;
+      setState(() => _searchQuery = value);
+    });
+  }
+
+  List<Disease> _filterDiseases(HealthState? health, String query) {
+    final all = health?.allDiseases ?? const <Disease>[];
+    if (identical(all, _cachedSource) &&
+        query == _cachedQuery &&
+        _cachedDiseases != null) {
+      return _cachedDiseases!;
+    }
+    final systemId = widget.item.id.trim();
+    final result = <Disease>[];
+    for (final disease in all) {
+      if (disease.system.trim() != systemId) continue;
+      if (query.isNotEmpty &&
+          !lowerCached(disease.name).contains(query) &&
+          !lowerCached(disease.id).contains(query)) {
+        continue;
+      }
+      result.add(disease);
+    }
+    _cachedSource = all;
+    _cachedQuery = query;
+    _cachedDiseases = result;
+    return result;
   }
 
   @override
@@ -38,10 +79,8 @@ class _SystemViewScreenState extends ConsumerState<SystemViewScreen> {
         ref.watch(selectedDiseasesProvider).valueOrNull ?? const <String>[];
     final theme = Theme.of(context);
 
-    final diseases = (health?.allDiseases ?? [])
-        .where((d) => d.system.trim() == widget.item.id.trim())
-        .where((d) => d.name.toLowerCase().contains(_searchQuery.toLowerCase()))
-        .toList();
+    final query = _searchQuery.trim().toLowerCase();
+    final diseases = _filterDiseases(health, query);
 
     final percent = health?.systemPercent(widget.item.id) ?? 1.0;
     final modelState = HpService.modelStateForPercent(percent);
@@ -130,13 +169,14 @@ class _SystemViewScreenState extends ConsumerState<SystemViewScreen> {
                       ? IconButton(
                           icon: const Icon(Icons.close_rounded),
                           onPressed: () {
+                            _searchDebounce?.cancel();
                             _searchController.clear();
                             setState(() => _searchQuery = '');
                           },
                         )
                       : null,
                 ),
-                onChanged: (value) => setState(() => _searchQuery = value),
+                onChanged: _onSearchChanged,
               ),
             ),
           ),

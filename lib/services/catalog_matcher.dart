@@ -13,6 +13,13 @@ class CatalogCandidates {
   });
 }
 
+class _PreparedName {
+  final String normalized;
+  final List<String> tokens;
+
+  const _PreparedName(this.normalized, this.tokens);
+}
+
 class CatalogMatcher {
   static const _stopWords = {
     'сегодня',
@@ -84,40 +91,49 @@ class CatalogMatcher {
     return _synonyms[stem] ?? stem;
   }
 
-  static double _score(String query, String name) {
-    final normalizedQuery = query
-        .toLowerCase()
-        .replaceAll('ё', 'е')
-        .replaceAll(RegExp(r'[^а-яa-z0-9\s]'), ' ')
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim();
-    final normalizedName = name
-        .toLowerCase()
-        .replaceAll('ё', 'е')
-        .replaceAll(RegExp(r'[^а-яa-z0-9\s]'), ' ')
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim();
+  static final Map<String, _PreparedName> _nameCache = {};
 
-    if (normalizedQuery.isEmpty || normalizedName.isEmpty) return 0;
+  static String _normalize(String text) {
+    return text
+        .toLowerCase()
+        .replaceAll('ё', 'е')
+        .replaceAll(RegExp(r'[^а-яa-z0-9\s]'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+  }
+
+  static _PreparedName _prepareName(String name) {
+    return _nameCache.putIfAbsent(name, () {
+      final normalized = _normalize(name);
+      return _PreparedName(normalized, tokenize(normalized));
+    });
+  }
+
+  static double _scorePrepared(
+    String query,
+    List<String> queryTokens,
+    _PreparedName name,
+  ) {
+    if (query.isEmpty || name.normalized.isEmpty) return 0;
 
     var score = 0.0;
-    if (normalizedQuery.contains(normalizedName)) score += 14;
-    if (normalizedName.contains(normalizedQuery)) score += 8;
+    if (query.contains(name.normalized)) score += 14;
+    if (name.normalized.contains(query)) score += 8;
 
-    final queryTokens = tokenize(normalizedQuery);
-    final nameTokens = tokenize(normalizedName);
     for (final q in queryTokens) {
-      for (final n in nameTokens) {
+      for (final n in name.tokens) {
         if (q == n) {
           score += 4;
-        } else if (q.length >= 4 && n.length >= 4 && (q.contains(n) || n.contains(q))) {
+        } else if (q.length >= 4 &&
+            n.length >= 4 &&
+            (q.contains(n) || n.contains(q))) {
           score += 1.5;
         }
       }
     }
 
     // Чем короче название, тем оно точнее при частичном совпадении.
-    if (score > 0) score += 2 / (normalizedName.length + 2);
+    if (score > 0) score += 2 / (name.normalized.length + 2);
     return score;
   }
 
@@ -128,20 +144,27 @@ class CatalogMatcher {
     required List<Map<String, dynamic>> activities,
     int diseaseLimit = 28,
   }) {
+    final normalizedQuery = _normalize(text);
+    final queryTokens = tokenize(normalizedQuery);
+
+    double scoreFor(String name) {
+      return _scorePrepared(normalizedQuery, queryTokens, _prepareName(name));
+    }
+
     final rankedDiseases = diseases
-        .map((d) => (item: d, score: _score(text, d.name)))
+        .map((d) => (item: d, score: scoreFor(d.name)))
         .where((e) => e.score > 0)
         .toList()
       ..sort((a, b) => b.score.compareTo(a.score));
 
     final rankedTraumas = traumas
-        .map((t) => (item: t, score: _score(text, t['name'] as String)))
+        .map((t) => (item: t, score: scoreFor(t['name'] as String)))
         .where((e) => e.score > 0)
         .toList()
       ..sort((a, b) => b.score.compareTo(a.score));
 
     final rankedActivities = activities
-        .map((a) => (item: a, score: _score(text, a['name'] as String)))
+        .map((a) => (item: a, score: scoreFor(a['name'] as String)))
         .where((e) => e.score > 0)
         .toList()
       ..sort((a, b) => b.score.compareTo(a.score));
@@ -151,6 +174,50 @@ class CatalogMatcher {
       traumas: rankedTraumas.map((e) => e.item).toList(),
       activities: rankedActivities.map((e) => e.item).toList(),
     );
+  }
+
+  /// Находит болезнь из каталога по коду МКБ-10 или названию.
+  /// Нужен для блока «возможные болезни», которые модель возвращает
+  /// свободными названиями/кодами, а не id из списка кандидатов.
+  static Disease? resolveDisease({
+    required String code,
+    required String name,
+    required List<Disease> diseases,
+  }) {
+    final rawCode = code.trim().toUpperCase().replaceAll(' ', '');
+    if (rawCode.isNotEmpty) {
+      for (final disease in diseases) {
+        if (disease.id.toUpperCase() == rawCode) return disease;
+      }
+      for (final disease in diseases) {
+        if (_baseCode(disease.id) == rawCode) return disease;
+      }
+    }
+
+    final query = _normalize(name);
+    if (query.isEmpty) return null;
+
+    for (final disease in diseases) {
+      if (_normalize(disease.name) == query) return disease;
+    }
+
+    final queryTokens = tokenize(query);
+    Disease? best;
+    var bestScore = 0.0;
+    for (final disease in diseases) {
+      final score = _scorePrepared(query, queryTokens, _prepareName(disease.name));
+      if (score > bestScore) {
+        bestScore = score;
+        best = disease;
+      }
+    }
+    // Одиночное совпадение токена даёт ~4 балла — этого мало,
+    // чтобы не привязать гипотезу к случайной болезни.
+    return bestScore >= 6.0 ? best : null;
+  }
+
+  static String _baseCode(String id) {
+    return id.replaceFirst(RegExp(r'_[fmFM]$'), '').toUpperCase();
   }
 
   static List<AiSuggestion> localSuggestions({

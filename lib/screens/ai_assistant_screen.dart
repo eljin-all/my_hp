@@ -26,6 +26,7 @@ class AiAssistantScreen extends ConsumerStatefulWidget {
 
 class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
   final _inputController = TextEditingController();
+  final _inputFocus = FocusNode();
   final _scrollController = ScrollController();
   final _service = AiService();
 
@@ -39,6 +40,7 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
   ];
 
   List<AiSuggestion> _suggestions = [];
+  List<AiSuggestion> _possibleDiseases = [];
   final Set<String> _applied = {};
   bool _loading = false;
   String? _error;
@@ -48,6 +50,7 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
   @override
   void dispose() {
     _inputController.dispose();
+    _inputFocus.dispose();
     _scrollController.dispose();
     super.dispose();
   }
@@ -55,6 +58,7 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
   Future<void> _send([String? preset]) async {
     final text = (preset ?? _inputController.text).trim();
     if (text.isEmpty || _loading) return;
+    _inputFocus.unfocus();
     final health = ref.read(healthStateProvider).valueOrNull;
     if (health == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -68,6 +72,7 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
       _loading = true;
       _error = null;
       _suggestions = [];
+      _possibleDiseases = [];
       _applied.clear();
       _lastUserText = text;
       _usedLocalFallback = false;
@@ -87,6 +92,7 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
           _ChatMessage(role: _ChatRole.assistant, text: result.reply),
         );
         _suggestions = result.suggestions;
+        _possibleDiseases = result.possibleDiseases;
         _loading = false;
       });
     } catch (error) {
@@ -95,6 +101,7 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
       setState(() {
         _error = error.toString();
         _suggestions = fallback.suggestions;
+        _possibleDiseases = [];
         _usedLocalFallback = true;
         _messages.add(
           _ChatMessage(role: _ChatRole.assistant, text: fallback.reply),
@@ -140,7 +147,13 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
     if (!mounted) return;
     setState(() => _applied.add(suggestion.id));
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('«${suggestion.name}» добавлено')),
+      SnackBar(
+        content: Text(
+          suggestion.isPossible
+              ? '«${suggestion.name}» добавлено как возможная болезнь — проверь у врача'
+              : '«${suggestion.name}» добавлено',
+        ),
+      ),
     );
   }
 
@@ -173,6 +186,14 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
             ),
           ],
         ),
+        if (hasEmergencySigns)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 6, 18, 0),
+            child: _EmergencyBanner(
+              hasPhone: emergency?.enabled == true &&
+                  (emergency?.phone.isNotEmpty ?? false),
+            ),
+          ),
         Expanded(
           child: ListView(
             controller: _scrollController,
@@ -180,11 +201,6 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
             padding: const EdgeInsets.fromLTRB(18, 6, 18, 12),
             children: [
               if (!AiConfig.isConfigured) _ConfigBanner(),
-              if (hasEmergencySigns)
-                _EmergencyBanner(
-                  hasPhone: emergency?.enabled == true &&
-                      (emergency?.phone.isNotEmpty ?? false),
-                ),
               ..._messages.map((message) => _MessageBubble(message: message)),
               if (_loading)
                 Padding(
@@ -239,6 +255,47 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
                   ),
                 ),
               ],
+              if (_possibleDiseases.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.psychology_alt_rounded,
+                      size: 18,
+                      color: AppPalette.amber,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Возможные болезни',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Это предположения AI по симптомам, а не диагноз. '
+                  'Не добавляй болезнь в дневник без подтверждения врача.',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: AppPalette.amber,
+                    fontWeight: FontWeight.w700,
+                    height: 1.35,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                ..._possibleDiseases.map(
+                  (suggestion) => Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: _SuggestionCard(
+                      suggestion: suggestion,
+                      health: health,
+                      applied: _applied.contains(suggestion.id),
+                      onApply: () => _apply(suggestion),
+                    ),
+                  ),
+                ),
+              ],
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
@@ -270,9 +327,11 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
                 Expanded(
                   child: TextField(
                     controller: _inputController,
+                    focusNode: _inputFocus,
                     textCapitalization: TextCapitalization.sentences,
                     minLines: 1,
                     maxLines: 4,
+                    onTapOutside: (_) => _inputFocus.unfocus(),
                     decoration: const InputDecoration(
                       hintText: 'Что было сегодня?',
                       border: InputBorder.none,
@@ -476,7 +535,9 @@ class _SuggestionCard extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      '${suggestion.typeLabel} · ${suggestion.paramLabel}',
+                      suggestion.isPossible
+                          ? 'Возможная болезнь · ${suggestion.paramLabel}'
+                          : '${suggestion.typeLabel} · ${suggestion.paramLabel}',
                       style: theme.textTheme.labelSmall?.copyWith(
                         color: theme.colorScheme.onSurface
                             .withValues(alpha: 0.5),
@@ -508,7 +569,9 @@ class _SuggestionCard extends StatelessWidget {
           if (suggestion.type == AiSuggestionType.disease) ...[
             const SizedBox(height: 8),
             Text(
-              'Проверь, что это действительно твой диагноз',
+              suggestion.isPossible
+                  ? 'Предположение по симптомам — это не диагноз. Проверь у врача.'
+                  : 'Проверь, что это действительно твой диагноз',
               style: theme.textTheme.labelSmall?.copyWith(
                 color: AppPalette.amber,
                 fontWeight: FontWeight.w700,

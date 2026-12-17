@@ -8,6 +8,7 @@ class AiSuggestion {
   final double confidence;
   final String reason;
   final bool isLocal;
+  final bool isPossible;
 
   const AiSuggestion({
     required this.type,
@@ -17,6 +18,7 @@ class AiSuggestion {
     required this.confidence,
     required this.reason,
     this.isLocal = false,
+    this.isPossible = false,
   });
 
   String get typeLabel {
@@ -46,6 +48,7 @@ class AiResult {
   final String reply;
   final String summary;
   final List<AiSuggestion> suggestions;
+  final List<AiSuggestion> possibleDiseases;
   final List<String> unmatched;
   final bool isLocal;
 
@@ -53,6 +56,7 @@ class AiResult {
     required this.reply,
     this.summary = '',
     this.suggestions = const [],
+    this.possibleDiseases = const [],
     this.unmatched = const [],
     this.isLocal = false,
   });

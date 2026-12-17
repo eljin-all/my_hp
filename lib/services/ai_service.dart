@@ -6,8 +6,10 @@ import 'package:http/http.dart' as http;
 import '../config/ai_config.dart';
 import '../models/ai_models.dart';
 import '../models/diary_entry.dart';
+import '../models/disease.dart';
 import '../services/catalog_matcher.dart';
 import '../services/hp_service.dart';
+import '../services/safety_service.dart';
 import '../state/health_state.dart';
 
 class AiServiceException implements Exception {
@@ -61,7 +63,12 @@ class AiService {
     final content = _extractContent(response);
     final parsed = _extractJson(content);
 
-    return _parseResult(parsed, candidates);
+    return _parseResult(
+      parsed,
+      candidates,
+      health.allDiseases,
+      text: text,
+    );
   }
 
   AiResult localResult({
@@ -192,7 +199,9 @@ class AiService {
   AiResult _parseResult(
     Map<String, dynamic> json,
     CatalogCandidates candidates,
-  ) {
+    List<Disease> allDiseases, {
+    required String text,
+  }) {
     final diseaseById = {
       for (final disease in candidates.diseases) disease.id: disease,
     };
@@ -262,6 +271,54 @@ class AiService {
       }
     }
 
+    final possibleDiseases = <AiSuggestion>[];
+    final possibleDamageLimit = _possibleHpLimit(text);
+    final rawPossible = json['possible_diseases'];
+    if (rawPossible is List) {
+      for (final raw in rawPossible) {
+        if (raw is! Map) continue;
+        final item = Map<String, dynamic>.from(raw);
+        final disease = CatalogMatcher.resolveDisease(
+          code: (item['code'] ?? '').toString(),
+          name: (item['name'] ?? '').toString(),
+          diseases: allDiseases,
+        );
+        if (disease == null) continue;
+        // Симптомы (R), травмы (S–T), внешние причины (V–Y) и факторы (Z) —
+        // не болезни, их не показываем в блоке возможных болезней.
+        final firstChar = disease.id.isEmpty ? '' : disease.id[0].toUpperCase();
+        if ('RSTVWXYZ'.contains(firstChar)) continue;
+        final alreadySuggested = suggestions.any(
+          (s) => s.type == AiSuggestionType.disease && s.id == disease.id,
+        );
+        if (alreadySuggested ||
+            possibleDiseases.any((s) => s.id == disease.id)) {
+          continue;
+        }
+        final scale = HpService.diseaseScale(disease);
+        final param = _param(
+          item['param'] ?? scale.min,
+          scale.min,
+          scale.max,
+        );
+        // Для лёгкого одиночного симптома отсекаем болезни с большим уроном.
+        final damage = HpService.calculateDiseaseEffect(disease, param);
+        if (damage > possibleDamageLimit) continue;
+        possibleDiseases.add(
+          AiSuggestion(
+            type: AiSuggestionType.disease,
+            id: disease.id,
+            name: disease.name,
+            param: param,
+            confidence: _confidence(item['confidence']),
+            reason: (item['reason'] as String? ?? '').trim(),
+            isPossible: true,
+          ),
+        );
+        if (possibleDiseases.length >= 3) break;
+      }
+    }
+
     final unmatched = <String>[];
     final rawUnmatched = json['unmatched'];
     if (rawUnmatched is List) {
@@ -278,8 +335,25 @@ class AiService {
           : (json['reply'] as String).trim(),
       summary: (json['summary'] as String? ?? '').trim(),
       suggestions: suggestions,
+      possibleDiseases: possibleDiseases,
       unmatched: unmatched,
     );
+  }
+
+  /// Максимальный урон по HP для «возможной болезни» при минимальной силе.
+  /// Для одного лёгкого симптома без красных флагов — 10 HP, для более
+  /// сложной картины — 20 HP; при красных флагах ограничения нет.
+  double _possibleHpLimit(String text) {
+    if (SafetyService.hasEmergencySigns(text)) return 70;
+    final lower = text.toLowerCase().replaceAll('ё', 'е');
+    final hasModerateSigns = RegExp(
+      r'(температур\w*\s*(3[89]|[4-9]\d)|сильн\w*\s+(боль|голов|кашел|одышк|слабост|температур)|резк|внезапн|несколько\s+дн|неделю|дольше|кров|одышк|рвот|судорог|онем|обморок|потер\w*\s+сознан|сотряс)',
+    ).hasMatch(lower);
+    final symptomCues = RegExp(
+      r'(бол|тошн|рвот|кашел|температур|слабост|головокруж|одышк|насморк|горл|живот|сып|зуд|бессонниц|плохо\s+спал|устал)',
+    ).allMatches(lower).length;
+    final complexPicture = hasModerateSigns || symptomCues >= 2;
+    return complexPicture ? 20 : 10;
   }
 
   AiSuggestionType? _typeFromString(String? value) {
@@ -366,13 +440,14 @@ class AiService {
 
 Главные правила:
 1. Не ставь диагнозы, не назначай лечение, не давай медицинских рекомендаций.
-2. Предлагай ТОЛЬКО записи из каталога ниже. Не выдумывай id, названия и болезни.
+2. В suggestions предлагай ТОЛЬКО записи из каталога ниже. Не выдумывай id, названия и болезни.
 3. Симптомы и жалобы ("болит голова", "ушиб", "ожог") — это type "trauma", а НЕ disease.
-4. Болезнь предлагай только если пользователь явно говорит, что она диагностирована, или называет её как факт. Если сомневаешься — не предлагай болезнь.
-5. Не предлагай активность, если пользователь говорит, что не делал её или не может делать.
-6. Если ничего подходящего нет — верни пустой suggestions и объясни в reply.
-7. reply — короткий дружелюбный текст на русском, 1–2 предложения.
-8. Ответ — ТОЛЬКО валидный JSON, без markdown и лишнего текста.
+4. В suggestions болезнь предлагай только если пользователь явно говорит, что она диагностирована, или называет её как факт. Если сомневаешься — не предлагай болезнь в suggestions.
+5. Если пользователь описывает симптомы или жалобы без подтверждённого диагноза, в possible_diseases предложи до 3 наиболее вероятных болезней из МКБ-10: code (код МКБ-10, например "G43"), name (название болезни на русском, близкое к МКБ-10), param (всегда 1), confidence (0–1), reason (коротко, почему подходит). Это только предположения, а не диагноз: не утверждай, что болезнь точно есть. Указывай только настоящие болезни (классы A–Q и U), не симптомы R, не травмы S–T, не внешние причины V–Y и не факторы Z. Выбирай в первую очередь распространённые состояния; при одном лёгком симптоме без красных флагов (боль в груди, одышка, потеря сознания, судороги, высокая температура и т.п.) не предлагай тяжёлые, редкие и жизнеугрожающие болезни — ограничься распространёнными нетяжёлыми состояниями (например, при головной боли без тревожных признаков уместны мигрень или головная боль напряжения). Тяжёлые и жизнеугрожающие гипотезы допустимы только при явных красных флагах или нескольких выраженных симптомах. Если симптомов нет, есть подтверждённый диагноз или нет разумных гипотез — верни пустой массив. Не дублируй болезни из suggestions.
+6. Не предлагай активность, если пользователь говорит, что не делал её или не может делать.
+7. Если ничего подходящего нет — верни пустой suggestions и объясни в reply.
+8. reply — короткий дружелюбный текст на русском, 1–2 предложения. Если possible_diseases не пуст, напомни, что это не диагноз и стоит обсудить с врачом.
+9. Ответ — ТОЛЬКО валидный JSON, без markdown и лишнего текста.
 
 Формат JSON:
 {
@@ -385,6 +460,15 @@ class AiService {
       "param": 3,
       "confidence": 0.85,
       "reason": "почему предложено"
+    }
+  ],
+  "possible_diseases": [
+    {
+      "code": "G43",
+      "name": "Мигрень",
+      "param": 1,
+      "confidence": 0.6,
+      "reason": "почему это возможная причина симптомов"
     }
   ],
   "unmatched": ["что не нашлось в каталоге"]

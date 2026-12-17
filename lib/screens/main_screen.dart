@@ -47,14 +47,20 @@ class _MainScreenState extends ConsumerState<MainScreen>
   }
 
   Future<void> _saveHpAndCheck() async {
-    final health = ref.read(healthStateProvider).valueOrNull;
+    final asyncHealth = ref.read(healthStateProvider);
+    // Во время пересчёта HP (например, после «Восстановиться») провайдер
+    // отдаёт loading со старым значением HP=1. Не используем его, иначе
+    // экран смерти откроется повторно.
+    if (asyncHealth.isLoading) return;
+    final health = asyncHealth.valueOrNull;
     if (health == null) return;
     await ref.read(hpHistoryProvider.notifier).addRecord(health.currentHp);
+    final latest = ref.read(healthStateProvider).valueOrNull;
     final settings = ref.read(emergencySettingsProvider).valueOrNull;
-    if (settings != null && mounted) {
+    if (latest != null && settings != null && mounted) {
       await ref
           .read(criticalStateProvider.notifier)
-          .checkAndShowIfNeeded(context, health, settings);
+          .checkAndShowIfNeeded(context, latest, settings);
     }
   }
 

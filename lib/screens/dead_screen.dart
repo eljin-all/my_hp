@@ -18,6 +18,13 @@ class _DeadScreenState extends State<DeadScreen>
   late final AnimationController _controller;
   late final Animation<double> _fade;
   late final Animation<double> _scale;
+  bool _closing = false;
+
+  void _close([bool? revived]) {
+    if (_closing) return;
+    _closing = true;
+    Navigator.pop(context, revived);
+  }
 
   @override
   void initState() {
@@ -158,7 +165,7 @@ class _DeadScreenState extends State<DeadScreen>
                             label: 'Восстановиться',
                             icon: Icons.bolt_rounded,
                             color: AppPalette.pink,
-                            onTap: () => Navigator.pop(context, true),
+                            onTap: () => _close(true),
                           ),
                         ),
                         if (widget.canCall) ...[
@@ -177,9 +184,9 @@ class _DeadScreenState extends State<DeadScreen>
                         ],
                         const SizedBox(height: 12),
                         TextButton(
-                          onPressed: () => Navigator.pop(context),
+                          onPressed: () => _close(),
                           child: Text(
-                            'Остаться на экране',
+                            'Вернуться без восстановления',
                             style: TextStyle(
                               color: Colors.white.withValues(alpha: 0.45),
                               fontWeight: FontWeight.w600,

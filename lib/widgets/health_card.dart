@@ -107,7 +107,7 @@ class _HealthContent extends StatelessWidget {
                     Text(
                       user == null
                           ? 'Заполни профиль, чтобы начать'
-                          : '${user.age} лет · ИМТ ${user.bmi.toStringAsFixed(1)}',
+                          : '${pluralRu(user.age, 'год', 'года', 'лет')} · ИМТ ${user.bmi.toStringAsFixed(1)}',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurface
                             .withValues(alpha: 0.55),

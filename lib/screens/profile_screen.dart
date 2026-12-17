@@ -99,7 +99,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           Text(
                             user == null
                                 ? 'Заполни профиль'
-                                : '${user.age} лет · ${user.genderLabel}',
+                                : '${pluralRu(user.age, 'год', 'года', 'лет')} · ${user.genderLabel}',
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: theme.colorScheme.onSurface
                                   .withValues(alpha: 0.55),
@@ -296,7 +296,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             onTap: () {
               showGlassSheet(
                 context,
-                builder: (_) => Column(
+                builder: (ctx) => Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -319,6 +319,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         color: theme.colorScheme.onSurface
                             .withValues(alpha: 0.7),
                       ),
+                    ),
+                    const SizedBox(height: 16),
+                    GlassButton(
+                      label: 'Понятно',
+                      onTap: () => Navigator.pop(ctx),
                     ),
                   ],
                 ),
@@ -401,157 +406,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   Future<void> _editProfile(UserModel? current) async {
-    final nameController = TextEditingController(text: current?.name ?? '');
-    final ageController =
-        TextEditingController(text: current?.age.toString() ?? '');
-    final heightController = TextEditingController(
-      text: current?.height.toStringAsFixed(0) ?? '',
-    );
-    final weightController = TextEditingController(
-      text: current?.weight.toStringAsFixed(1) ?? '',
-    );
-    var gender = current?.gender ?? 'male';
-
     final saved = await showGlassSheet<bool>(
       context,
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (context, setState) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const GlassHandle(),
-                Text(
-                  'Профиль',
-                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
-                ),
-                const SizedBox(height: 14),
-                TextField(
-                  controller: nameController,
-                  textCapitalization: TextCapitalization.words,
-                  decoration: const InputDecoration(
-                    labelText: 'Имя',
-                    prefixIcon: Icon(Icons.person_outline_rounded),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                SegmentedButton<String>(
-                  segments: const [
-                    ButtonSegment(
-                      value: 'male',
-                      label: Text('Мужской'),
-                      icon: Icon(Icons.male_rounded),
-                    ),
-                    ButtonSegment(
-                      value: 'female',
-                      label: Text('Женский'),
-                      icon: Icon(Icons.female_rounded),
-                    ),
-                  ],
-                  selected: {gender},
-                  onSelectionChanged: (value) {
-                    setState(() => gender = value.first);
-                  },
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: ageController,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(labelText: 'Возраст'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: TextField(
-                        controller: heightController,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(labelText: 'Рост, см'),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: weightController,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Вес, кг'),
-                ),
-                const SizedBox(height: 18),
-                Row(
-                  children: [
-                    Expanded(
-                      child: GlassButton(
-                        label: 'Отмена',
-                        secondary: true,
-                        onTap: () => Navigator.pop(context, false),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: GlassButton(
-                        label: 'Сохранить',
-                        icon: Icons.check_rounded,
-                        onTap: () async {
-                          final age = int.tryParse(ageController.text.trim());
-                          final height =
-                              double.tryParse(heightController.text.trim());
-                          final weight =
-                              double.tryParse(weightController.text.trim());
-                          if (age == null ||
-                              age < 1 ||
-                              age > 120 ||
-                              height == null ||
-                              height < 50 ||
-                              height > 300 ||
-                              weight == null ||
-                              weight < 10 ||
-                              weight > 500) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  'Проверь возраст, рост и вес',
-                                ),
-                              ),
-                            );
-                            return;
-                          }
-                          final user = UserModel(
-                            name: nameController.text.trim().isEmpty
-                                ? 'Друг'
-                                : nameController.text.trim(),
-                            age: age,
-                            height: height,
-                            weight: weight,
-                            gender: gender,
-                          );
-                          await ref
-                              .read(userNotifierProvider.notifier)
-                              .saveUser(user);
-                          if (context.mounted) {
-                            Navigator.pop(context, true);
-                          }
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            );
-          },
-        );
-      },
+      builder: (_) => _ProfileEditSheet(current: current),
     );
-
-    nameController.dispose();
-    ageController.dispose();
-    heightController.dispose();
-    weightController.dispose();
     if (saved == true && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Профиль сохранён')),
@@ -560,132 +418,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   Future<void> _editEmergency(EmergencySettings? current) async {
-    final phoneController = TextEditingController(text: current?.phone ?? '');
-    final thresholdController = TextEditingController(
-      text: (current?.threshold ?? 30).toString(),
-    );
-    var enabled = current?.enabled ?? false;
-
     final saved = await showGlassSheet<bool>(
       context,
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (context, setState) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const GlassHandle(),
-                Text(
-                  'Экстренная помощь',
-                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'Если HP опустится ниже порога, приложение предложит позвонить.',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(context)
-                            .colorScheme
-                            .onSurface
-                            .withValues(alpha: 0.55),
-                      ),
-                ),
-                const SizedBox(height: 12),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Предлагать звонок'),
-                  value: enabled,
-                  onChanged: (value) => setState(() => enabled = value),
-                ),
-                const SizedBox(height: 4),
-                TextField(
-                  controller: phoneController,
-                  keyboardType: TextInputType.phone,
-                  decoration: const InputDecoration(
-                    labelText: 'Номер больницы',
-                    prefixIcon: Icon(Icons.phone_rounded),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: thresholdController,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'Порог HP (0–50)',
-                    prefixIcon: Icon(Icons.speed_rounded),
-                  ),
-                ),
-                const SizedBox(height: 18),
-                Row(
-                  children: [
-                    Expanded(
-                      child: GlassButton(
-                        label: 'Отмена',
-                        secondary: true,
-                        onTap: () => Navigator.pop(context, false),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: GlassButton(
-                        label: 'Сохранить',
-                        icon: Icons.check_rounded,
-                        onTap: () async {
-                          final threshold =
-                              int.tryParse(thresholdController.text.trim());
-                          final phone = phoneController.text.trim();
-                          if (threshold == null ||
-                              threshold < 0 ||
-                              threshold > 50) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Порог должен быть от 0 до 50'),
-                              ),
-                            );
-                            return;
-                          }
-                          if (enabled && phone.isEmpty) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Введи номер больницы'),
-                              ),
-                            );
-                            return;
-                          }
-                          if (phone.isNotEmpty &&
-                              !RegExp(r'^\d+$').hasMatch(phone)) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Номер может содержать только цифры'),
-                              ),
-                            );
-                            return;
-                          }
-                          await EmergencyService.saveSettings(
-                            enabled: enabled,
-                            phone: phone,
-                            threshold: threshold,
-                          );
-                          ref.invalidate(emergencySettingsProvider);
-                          if (context.mounted) {
-                            Navigator.pop(context, true);
-                          }
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            );
-          },
-        );
-      },
+      builder: (_) => _EmergencyEditSheet(current: current),
     );
-
-    phoneController.dispose();
-    thresholdController.dispose();
     if (saved == true && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Настройки экстренной помощи сохранены')),
@@ -1040,6 +776,314 @@ class _ThemeChip extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _ProfileEditSheet extends ConsumerStatefulWidget {
+  final UserModel? current;
+
+  const _ProfileEditSheet({required this.current});
+
+  @override
+  ConsumerState<_ProfileEditSheet> createState() => _ProfileEditSheetState();
+}
+
+class _ProfileEditSheetState extends ConsumerState<_ProfileEditSheet> {
+  late final TextEditingController _nameController;
+  late final TextEditingController _ageController;
+  late final TextEditingController _heightController;
+  late final TextEditingController _weightController;
+  late String _gender;
+
+  @override
+  void initState() {
+    super.initState();
+    final current = widget.current;
+    _nameController = TextEditingController(text: current?.name ?? '');
+    _ageController =
+        TextEditingController(text: current?.age.toString() ?? '');
+    _heightController = TextEditingController(
+      text: current?.height.toStringAsFixed(0) ?? '',
+    );
+    _weightController = TextEditingController(
+      text: current?.weight.toStringAsFixed(1) ?? '',
+    );
+    _gender = current?.gender ?? 'male';
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _ageController.dispose();
+    _heightController.dispose();
+    _weightController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final age = int.tryParse(_ageController.text.trim());
+    final height = double.tryParse(_heightController.text.trim());
+    final weight = double.tryParse(_weightController.text.trim());
+    if (age == null ||
+        age < 1 ||
+        age > 120 ||
+        height == null ||
+        height < 50 ||
+        height > 300 ||
+        weight == null ||
+        weight < 10 ||
+        weight > 500) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Проверь возраст, рост и вес'),
+        ),
+      );
+      return;
+    }
+    final user = UserModel(
+      name: _nameController.text.trim().isEmpty
+          ? 'Друг'
+          : _nameController.text.trim(),
+      age: age,
+      height: height,
+      weight: weight,
+      gender: _gender,
+    );
+    await ref.read(userNotifierProvider.notifier).saveUser(user);
+    if (mounted) Navigator.pop(context, true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const GlassHandle(),
+        Text(
+          'Профиль',
+          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+        ),
+        const SizedBox(height: 14),
+        TextField(
+          controller: _nameController,
+          textCapitalization: TextCapitalization.words,
+          decoration: const InputDecoration(
+            labelText: 'Имя',
+            prefixIcon: Icon(Icons.person_outline_rounded),
+          ),
+        ),
+        const SizedBox(height: 10),
+        SegmentedButton<String>(
+          segments: const [
+            ButtonSegment(
+              value: 'male',
+              label: Text('Мужской'),
+              icon: Icon(Icons.male_rounded),
+            ),
+            ButtonSegment(
+              value: 'female',
+              label: Text('Женский'),
+              icon: Icon(Icons.female_rounded),
+            ),
+          ],
+          selected: {_gender},
+          onSelectionChanged: (value) {
+            setState(() => _gender = value.first);
+          },
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _ageController,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Возраст'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: TextField(
+                controller: _heightController,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Рост, см'),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _weightController,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(labelText: 'Вес, кг'),
+        ),
+        const SizedBox(height: 18),
+        Row(
+          children: [
+            Expanded(
+              child: GlassButton(
+                label: 'Отмена',
+                secondary: true,
+                onTap: () => Navigator.pop(context, false),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: GlassButton(
+                label: 'Сохранить',
+                icon: Icons.check_rounded,
+                onTap: _save,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _EmergencyEditSheet extends ConsumerStatefulWidget {
+  final EmergencySettings? current;
+
+  const _EmergencyEditSheet({required this.current});
+
+  @override
+  ConsumerState<_EmergencyEditSheet> createState() =>
+      _EmergencyEditSheetState();
+}
+
+class _EmergencyEditSheetState extends ConsumerState<_EmergencyEditSheet> {
+  late final TextEditingController _phoneController;
+  late final TextEditingController _thresholdController;
+  late bool _enabled;
+
+  @override
+  void initState() {
+    super.initState();
+    final current = widget.current;
+    _phoneController = TextEditingController(text: current?.phone ?? '');
+    _thresholdController = TextEditingController(
+      text: (current?.threshold ?? 30).toString(),
+    );
+    _enabled = current?.enabled ?? false;
+  }
+
+  @override
+  void dispose() {
+    _phoneController.dispose();
+    _thresholdController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final threshold = int.tryParse(_thresholdController.text.trim());
+    final phone = _phoneController.text.trim();
+    if (threshold == null || threshold < 0 || threshold > 50) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Порог должен быть от 0 до 50'),
+        ),
+      );
+      return;
+    }
+    if (_enabled && phone.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Введи номер больницы'),
+        ),
+      );
+      return;
+    }
+    if (phone.isNotEmpty && !RegExp(r'^\d+$').hasMatch(phone)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Номер может содержать только цифры'),
+        ),
+      );
+      return;
+    }
+    await EmergencyService.saveSettings(
+      enabled: _enabled,
+      phone: phone,
+      threshold: threshold,
+    );
+    ref.invalidate(emergencySettingsProvider);
+    if (mounted) Navigator.pop(context, true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const GlassHandle(),
+        Text(
+          'Экстренная помощь',
+          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Если HP опустится ниже порога, приложение предложит позвонить.',
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Theme.of(context)
+                    .colorScheme
+                    .onSurface
+                    .withValues(alpha: 0.55),
+              ),
+        ),
+        const SizedBox(height: 12),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Предлагать звонок'),
+          value: _enabled,
+          onChanged: (value) => setState(() => _enabled = value),
+        ),
+        const SizedBox(height: 4),
+        TextField(
+          controller: _phoneController,
+          keyboardType: TextInputType.phone,
+          decoration: const InputDecoration(
+            labelText: 'Номер больницы',
+            prefixIcon: Icon(Icons.phone_rounded),
+          ),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _thresholdController,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(
+            labelText: 'Порог HP (0–50)',
+            prefixIcon: Icon(Icons.speed_rounded),
+          ),
+        ),
+        const SizedBox(height: 18),
+        Row(
+          children: [
+            Expanded(
+              child: GlassButton(
+                label: 'Отмена',
+                secondary: true,
+                onTap: () => Navigator.pop(context, false),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: GlassButton(
+                label: 'Сохранить',
+                icon: Icons.check_rounded,
+                onTap: _save,
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }

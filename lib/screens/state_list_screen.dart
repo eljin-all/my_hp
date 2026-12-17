@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -9,6 +11,7 @@ import '../providers/selected_traumas_provider.dart';
 import '../services/hp_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/dialogs.dart';
+import '../utils/search_cache.dart';
 import '../widgets/glass.dart';
 
 class StateListScreen extends ConsumerStatefulWidget {
@@ -29,6 +32,7 @@ class StateListScreen extends ConsumerStatefulWidget {
 
 class _StateListScreenState extends ConsumerState<StateListScreen> {
   final _searchController = TextEditingController();
+  Timer? _searchDebounce;
   String _searchQuery = '';
   bool _showOnlySelected = false;
 
@@ -40,8 +44,17 @@ class _StateListScreenState extends ConsumerState<StateListScreen> {
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _onSearchChanged(String value) {
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 200), () {
+      if (!mounted) return;
+      setState(() => _searchQuery = value);
+    });
   }
 
   @override
@@ -50,15 +63,18 @@ class _StateListScreenState extends ConsumerState<StateListScreen> {
     final theme = Theme.of(context);
     final meta = _metaForType(widget.type);
 
-    final items = _buildItems(health);
-    final filtered = items.where((item) {
-      if (_searchQuery.isNotEmpty &&
-          !item.name.toLowerCase().contains(_searchQuery.toLowerCase())) {
-        return false;
-      }
-      if (_showOnlySelected && !item.selected) return false;
-      return true;
-    }).toList();
+    final query = _searchQuery.trim().toLowerCase();
+    final filtered = _filterRaw(
+      health,
+      query: query,
+      onlySelected: _showOnlySelected,
+    );
+    final selectedCount = switch (widget.type) {
+      'diseases' => health?.selectedDiseaseIds.length ?? 0,
+      'traumas' => health?.selectedTraumaIds.length ?? 0,
+      'activities' => health?.selectedActivityIds.length ?? 0,
+      _ => 0,
+    };
 
     return GlassScaffold(
       body: CustomScrollView(
@@ -71,7 +87,7 @@ class _StateListScreenState extends ConsumerState<StateListScreen> {
               onBack: () => Navigator.pop(context),
               actions: [
                 GlassPill(
-                  label: '${items.where((e) => e.selected).length}',
+                  label: '$selectedCount',
                   color: meta.color,
                   filled: true,
                 ),
@@ -92,13 +108,14 @@ class _StateListScreenState extends ConsumerState<StateListScreen> {
                           ? IconButton(
                               icon: const Icon(Icons.close_rounded),
                               onPressed: () {
+                                _searchDebounce?.cancel();
                                 _searchController.clear();
                                 setState(() => _searchQuery = '');
                               },
                             )
                           : null,
                     ),
-                    onChanged: (value) => setState(() => _searchQuery = value),
+                    onChanged: _onSearchChanged,
                   ),
                   const SizedBox(height: 10),
                   Row(
@@ -150,7 +167,9 @@ class _StateListScreenState extends ConsumerState<StateListScreen> {
                 itemCount: filtered.length,
                 separatorBuilder: (_, __) => const SizedBox(height: 8),
                 itemBuilder: (context, index) {
-                  final entry = filtered[index];
+                  // Собираем запись и считаем эффект HP только для видимых
+                  // строк, а не для всех 15 тысяч болезней сразу.
+                  final entry = _entryFor(filtered[index], health);
                   return _EntryTile(
                     entry: entry,
                     color: meta.color,
@@ -165,66 +184,126 @@ class _StateListScreenState extends ConsumerState<StateListScreen> {
     );
   }
 
-  List<_Entry> _buildItems(dynamic health) {
-    if (health == null) return [];
+  List<Object> _filterRaw(
+    dynamic health, {
+    required String query,
+    required bool onlySelected,
+  }) {
+    if (health == null) return const [];
+
+    bool matches(String id, String name, bool selected) {
+      if (onlySelected && !selected) return false;
+      if (query.isEmpty) return true;
+      return lowerCached(name).contains(query) ||
+          lowerCached(id).contains(query);
+    }
+
     switch (widget.type) {
       case 'diseases':
-        final selected = health.selectedDiseaseIds as List<String>;
-        return (health.allDiseases as List<Disease>).map((disease) {
-          final param =
-              (health.diseaseParams as Map<String, double>)[disease.id] ?? 1.0;
-          final effect =
-              HpService.calculateDiseaseEffect(disease, param).round();
-          final scale = HpService.diseaseScale(disease);
-          return _Entry(
-            id: disease.id,
-            name: disease.name,
-            selected: selected.contains(disease.id),
-            param: param,
-            scale: scale,
-            effect: -effect,
-            type: widget.type,
-          );
-        }).toList();
+        final selected =
+            (health.selectedDiseaseIds as List<String>).toSet();
+        final result = <Object>[];
+        for (final disease in health.allDiseases as List<Disease>) {
+          if (matches(
+            disease.id,
+            disease.name,
+            selected.contains(disease.id),
+          )) {
+            result.add(disease);
+          }
+        }
+        return result;
       case 'traumas':
-        final selected = health.selectedTraumaIds as List<int>;
-        return (health.allTraumas as List<Map<String, dynamic>>).map((trauma) {
+        final selected = (health.selectedTraumaIds as List<int>).toSet();
+        final result = <Object>[];
+        for (final trauma in health.allTraumas as List<Map<String, dynamic>>) {
           final id = trauma['id'] as int;
-          final param =
-              (health.traumaParams as Map<int, double>)[id] ?? 1.0;
-          final effect =
-              HpService.calculateTraumaEffect(trauma, param).round();
-          return _Entry(
-            id: id.toString(),
-            name: trauma['name'] as String,
-            selected: selected.contains(id),
-            param: param,
-            scale: HpService.traumaScale(trauma),
-            effect: -effect,
-            type: widget.type,
-            fixed: HpService.traumaScale(trauma).fixed,
-          );
-        }).toList();
+          if (matches(
+            id.toString(),
+            trauma['name'] as String,
+            selected.contains(id),
+          )) {
+            result.add(trauma);
+          }
+        }
+        return result;
       case 'activities':
-        final selected = health.selectedActivityIds as List<int>;
-        return (health.allActivities as List<Map<String, dynamic>>).map((activity) {
+        final selected = (health.selectedActivityIds as List<int>).toSet();
+        final result = <Object>[];
+        for (final activity
+            in health.allActivities as List<Map<String, dynamic>>) {
           final id = activity['id'] as int;
-          final param =
-              (health.activityParams as Map<int, double>)[id] ?? 1.0;
-          final effect =
-              HpService.calculateActivityEffect(activity, param).round();
-          return _Entry(
-            id: id.toString(),
-            name: activity['name'] as String,
-            selected: selected.contains(id),
-            param: param,
-            scale: HpService.activityScale(activity),
-            effect: effect,
-            type: widget.type,
-          );
-        }).toList();
+          if (matches(
+            id.toString(),
+            activity['name'] as String,
+            selected.contains(id),
+          )) {
+            result.add(activity);
+          }
+        }
+        return result;
       default:
-        return [];
+        return const [];
+    }
+  }
+
+  _Entry _entryFor(Object raw, dynamic health) {
+    switch (widget.type) {
+      case 'diseases':
+        final disease = raw as Disease;
+        final selected =
+            (health.selectedDiseaseIds as List<String>).contains(disease.id);
+        final param =
+            (health.diseaseParams as Map<String, double>)[disease.id] ?? 1.0;
+        final effect =
+            HpService.calculateDiseaseEffect(disease, param).round();
+        return _Entry(
+          id: disease.id,
+          name: disease.name,
+          selected: selected,
+          param: param,
+          scale: HpService.diseaseScale(disease),
+          effect: -effect,
+          type: widget.type,
+        );
+      case 'traumas':
+        final trauma = raw as Map<String, dynamic>;
+        final id = trauma['id'] as int;
+        final selected =
+            (health.selectedTraumaIds as List<int>).contains(id);
+        final param = (health.traumaParams as Map<int, double>)[id] ?? 1.0;
+        final effect =
+            HpService.calculateTraumaEffect(trauma, param).round();
+        final scale = HpService.traumaScale(trauma);
+        return _Entry(
+          id: id.toString(),
+          name: trauma['name'] as String,
+          selected: selected,
+          param: param,
+          scale: scale,
+          effect: -effect,
+          type: widget.type,
+          fixed: scale.fixed,
+        );
+      case 'activities':
+        final activity = raw as Map<String, dynamic>;
+        final id = activity['id'] as int;
+        final selected =
+            (health.selectedActivityIds as List<int>).contains(id);
+        final param = (health.activityParams as Map<int, double>)[id] ?? 1.0;
+        final effect =
+            HpService.calculateActivityEffect(activity, param).round();
+        return _Entry(
+          id: id.toString(),
+          name: activity['name'] as String,
+          selected: selected,
+          param: param,
+          scale: HpService.activityScale(activity),
+          effect: effect,
+          type: widget.type,
+        );
+      default:
+        throw StateError('Unknown state type: ${widget.type}');
     }
   }
 
