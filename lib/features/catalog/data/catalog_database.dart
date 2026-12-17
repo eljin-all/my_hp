@@ -13,7 +13,7 @@ class CatalogDatabase {
   static final CatalogDatabase instance = CatalogDatabase._();
 
   /// Должна совпадать с `meta.version` в `assets/databases/catalog.db`.
-  static const int catalogVersion = 2;
+  static const int catalogVersion = 3;
 
   /// Для тестов можно задать путь к временному файлу.
   static String? overridePath;

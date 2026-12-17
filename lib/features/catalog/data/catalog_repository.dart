@@ -5,6 +5,7 @@ import 'package:project_hp/features/catalog/domain/entities/activity.dart';
 import 'package:project_hp/features/catalog/domain/entities/disease.dart';
 import 'package:project_hp/features/catalog/domain/entities/trauma.dart';
 import 'package:project_hp/features/catalog/domain/services/catalog_matcher.dart';
+import 'package:project_hp/features/references/domain/entities/reference_entities.dart';
 
 class CatalogRepository {
   CatalogRepository(this._database);
@@ -250,6 +251,66 @@ class CatalogRepository {
       activities: activities,
       diseaseLimit: diseaseLimit,
     );
+  }
+
+  Future<List<FoodItem>> getFoods({String? query, int? limit}) async {
+    final db = await _db;
+    final q = _normalizeSearch(query ?? '');
+    final where = <String>[];
+    final args = <Object?>[];
+    if (q.isNotEmpty) {
+      final pattern = '%${_escapeLike(q)}%';
+      where.add(
+        "(name_lower LIKE ? ESCAPE '\\' OR category_lower LIKE ? ESCAPE '\\')",
+      );
+      args.add(pattern);
+      args.add(pattern);
+    }
+    final rows = await db.query(
+      'foods',
+      where: where.isEmpty ? null : where.join(' AND '),
+      whereArgs: args.isEmpty ? null : args,
+      orderBy: 'category COLLATE NOCASE ASC, name_lower ASC',
+      limit: limit,
+    );
+    return rows.map(FoodItem.fromDb).toList();
+  }
+
+  Future<List<ReferenceEntry>> getReferenceEntries(
+    ReferenceSection section, {
+    String? query,
+    int? limit,
+  }) async {
+    final table = switch (section) {
+      ReferenceSection.habits => 'habits',
+      ReferenceSection.skin => 'skin_conditions',
+      ReferenceSection.dental => 'dental_conditions',
+      ReferenceSection.labs => 'lab_tests',
+      ReferenceSection.vaccinations => 'vaccinations',
+      ReferenceSection.doctorVisits => 'doctor_visits',
+    };
+    final db = await _db;
+    final q = _normalizeSearch(query ?? '');
+    final where = <String>[];
+    final args = <Object?>[];
+    if (q.isNotEmpty) {
+      final pattern = '%${_escapeLike(q)}%';
+      where.add(
+        "(name_lower LIKE ? ESCAPE '\\' OR category_lower LIKE ? ESCAPE '\\' "
+        "OR description_lower LIKE ? ESCAPE '\\')",
+      );
+      args.add(pattern);
+      args.add(pattern);
+      args.add(pattern);
+    }
+    final rows = await db.query(
+      table,
+      where: where.isEmpty ? null : where.join(' AND '),
+      whereArgs: args.isEmpty ? null : args,
+      orderBy: 'category COLLATE NOCASE ASC, name_lower ASC',
+      limit: limit,
+    );
+    return rows.map(ReferenceEntry.fromDb).toList();
   }
 
   static String _normalize(String text) {

@@ -22,6 +22,7 @@ import 'package:project_hp/features/calendar/presentation/health_calendar_screen
 import 'package:project_hp/features/medications/presentation/medications_provider.dart';
 import 'package:project_hp/features/medications/presentation/medications_screen.dart';
 import 'package:project_hp/features/profile/presentation/user_provider.dart';
+import 'package:project_hp/features/references/presentation/references_screens.dart';
 import 'package:project_hp/features/reminders/presentation/reminders_provider.dart';
 import 'package:project_hp/features/reminders/presentation/reminders_screen.dart';
 import 'package:project_hp/features/reports/presentation/widgets/report_export_sheet.dart';
@@ -290,6 +291,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               MaterialPageRoute(
                 builder: (_) => const HealthCalendarScreen(),
               ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          _ProfileTile(
+            icon: Icons.menu_book_rounded,
+            color: AppPalette.mint,
+            title: 'Справочники',
+            subtitle: 'Питание, привычки, кожа, стоматология, анализы',
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const ReferenceHubScreen()),
             ),
           ),
           const SizedBox(height: 24),

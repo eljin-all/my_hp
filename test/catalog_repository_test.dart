@@ -6,6 +6,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:project_hp/features/catalog/data/catalog_database.dart';
 import 'package:project_hp/features/catalog/data/catalog_repository.dart';
+import 'package:project_hp/features/references/domain/entities/reference_entities.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -44,6 +45,75 @@ void main() {
     final activities = await repository.getActivities();
     expect(activities, hasLength(13));
     expect(activities.any((a) => a.name == 'Бег' && a.hp == 10), isTrue);
+  });
+
+  test('расширенный каталог: продукты, привычки, кожа, стоматология, анализы',
+      () async {
+    final foods = await repository.getFoods();
+    expect(foods, hasLength(57));
+    final buckwheat = foods.firstWhere((f) => f.name == 'Гречка отварная');
+    expect(buckwheat.kcal, 110);
+    expect(buckwheat.protein, 4.2);
+    expect(buckwheat.category, 'Крупы и гарниры');
+
+    final chicken = await repository.getFoods(query: 'курин');
+    expect(chicken.any((f) => f.name == 'Куриная грудка отварная'), isTrue);
+    final vegetables = await repository.getFoods(query: 'овощи');
+    expect(vegetables, isNotEmpty);
+    expect(vegetables.every((f) => f.category.contains('Овощи')), isTrue);
+    final percent = await repository.getFoods(query: '%');
+    expect(percent, isNotEmpty);
+    expect(percent.every((f) => f.name.contains('%')), isTrue);
+    expect(await repository.getFoods(query: '%%%'), isEmpty);
+    expect(await repository.getFoods(query: '___'), isEmpty);
+
+    final habits = await repository.getReferenceEntries(ReferenceSection.habits);
+    expect(habits, hasLength(12));
+    expect(habits.any((h) => h.name == 'Сон 7–8 часов'), isTrue);
+    expect(
+      await repository.getReferenceEntries(
+        ReferenceSection.habits,
+        query: 'сон',
+      ),
+      isNotEmpty,
+    );
+
+    final skin = await repository.getReferenceEntries(ReferenceSection.skin);
+    expect(skin, hasLength(12));
+    expect(skin.any((s) => s.name == 'Акне'), isTrue);
+
+    final dental =
+        await repository.getReferenceEntries(ReferenceSection.dental);
+    expect(dental, hasLength(11));
+    expect(dental.any((d) => d.name == 'Кариес'), isTrue);
+
+    final labs = await repository.getReferenceEntries(ReferenceSection.labs);
+    expect(labs, hasLength(25));
+    final glucose = labs.firstWhere((l) => l.name == 'Глюкоза');
+    expect(glucose.details, contains('натощак'));
+    final hormones = await repository.getReferenceEntries(
+      ReferenceSection.labs,
+      query: 'Гормоны',
+    );
+    expect(hormones, isNotEmpty);
+    expect(hormones.every((l) => l.category == 'Гормоны'), isTrue);
+
+    final vaccinations =
+        await repository.getReferenceEntries(ReferenceSection.vaccinations);
+    expect(vaccinations, hasLength(10));
+    expect(vaccinations.any((v) => v.name == 'Грипп'), isTrue);
+
+    final visits =
+        await repository.getReferenceEntries(ReferenceSection.doctorVisits);
+    expect(visits, hasLength(13));
+    expect(visits.any((v) => v.name == 'Стоматолог'), isTrue);
+    expect(
+      await repository.getReferenceEntries(
+        ReferenceSection.doctorVisits,
+        query: '____',
+      ),
+      isEmpty,
+    );
   });
 
   test('фильтрует болезни по системе, полу и списку id', () async {
