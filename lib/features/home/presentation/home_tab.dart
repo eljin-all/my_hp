@@ -7,6 +7,7 @@ import 'package:project_hp/features/hp/domain/entities/hp_record.dart';
 import 'package:project_hp/features/hp/presentation/health_state_provider.dart';
 import 'package:project_hp/features/hp/presentation/hp_history_provider.dart';
 import 'package:project_hp/features/profile/presentation/user_provider.dart';
+import 'package:project_hp/features/reminders/presentation/reminders_screen.dart';
 import 'package:project_hp/core/theme/app_theme.dart';
 import 'package:project_hp/features/profile/presentation/widgets/avatar.dart';
 import 'package:project_hp/features/diary/presentation/widgets/diary_entry_sheet.dart';
@@ -106,14 +107,12 @@ class _HomeTabState extends ConsumerState<HomeTab> {
               ),
               GlassIconButton(
                 icon: Icons.notifications_none_rounded,
-                tooltip: 'Напоминания скоро появятся',
-                onTap: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Напоминания появятся в следующей версии'),
-                    ),
-                  );
-                },
+                tooltip: 'Напоминания',
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const RemindersScreen(),
+                  ),
+                ),
               ),
             ],
           ),

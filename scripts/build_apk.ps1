@@ -8,8 +8,11 @@ $root = Split-Path $PSScriptRoot -Parent
 Set-Location $root
 
 # Production-сборка идёт через AI-прокси: ключ провайдера в APK не попадает.
+# 32-битный android-arm не включаем: с OCR-библиотеками APK превышает
+# лимит GitHub в 100 МБ. arm64 — современные устройства, x64 — эмулятор.
 $flutterArgs = @(
   'build', 'apk', '--release',
+  '--target-platform=android-arm64,android-x64',
   '--dart-define=AI_USE_PROXY=true'
 )
 if ($ProxyUrl -ne '') {
