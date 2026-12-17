@@ -30,7 +30,7 @@ class AppDatabase {
     final path = overridePath ?? p.join(await getDatabasesPath(), 'my_hp.db');
     final db = await openDatabase(
       path,
-      version: 3,
+      version: 4,
       onCreate: _onCreate,
       onUpgrade: _onUpgrade,
       onOpen: _onOpen,
@@ -133,6 +133,7 @@ class AppDatabase {
       )
     ''');
     await _createMedicationTables(db);
+    await _createWeeklyPlanTables(db);
     await db.execute(
       'CREATE INDEX idx_ai_messages_conversation '
       'ON ai_messages(conversation_id, created_at)',
@@ -167,6 +168,28 @@ class AppDatabase {
     if (oldVersion < 3) {
       await _createMedicationTables(db);
     }
+    if (oldVersion < 4) {
+      await _createWeeklyPlanTables(db);
+    }
+  }
+
+  Future<void> _createWeeklyPlanTables(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS weekly_plan_items (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        week_start TEXT NOT NULL,
+        title TEXT NOT NULL,
+        icon_key TEXT NOT NULL,
+        target_days INTEGER NOT NULL,
+        done_mask INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        UNIQUE(week_start, title)
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_weekly_plan_week '
+      'ON weekly_plan_items(week_start)',
+    );
   }
 
   Future<void> _createMedicationTables(DatabaseExecutor db) async {

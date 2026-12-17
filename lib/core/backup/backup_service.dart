@@ -116,6 +116,10 @@ class BackupService {
             'medication_intakes',
             orderBy: 'date ASC, minutes ASC, id ASC',
           ),
+          'weekly_plan_items': await table(
+            'weekly_plan_items',
+            orderBy: 'week_start ASC, id ASC',
+          ),
         },
       };
     });
@@ -124,6 +128,7 @@ class BackupService {
   Future<void> _applySnapshot(Map<String, dynamic> data) async {
     final db = await _database.database;
     await db.transaction((txn) async {
+      await txn.delete('weekly_plan_items');
       await txn.delete('medication_intakes');
       await txn.delete('medications');
       await txn.delete('reminders');
@@ -180,6 +185,7 @@ class BackupService {
       await _restoreAi(txn, data);
       await _restoreReminders(txn, data['reminders']);
       await _restoreMedications(txn, data);
+      await _restoreWeeklyPlan(txn, data['weekly_plan_items']);
     });
   }
 
@@ -382,6 +388,32 @@ class BackupService {
     final month = parsed.month.toString().padLeft(2, '0');
     final day = parsed.day.toString().padLeft(2, '0');
     return '$year-$month-$day';
+  }
+
+  Future<void> _restoreWeeklyPlan(Transaction txn, dynamic rows) async {
+    if (rows is! List) return;
+    for (final item in rows.whereType<Map>()) {
+      final title = (item['title'] ?? '').toString().trim();
+      if (title.isEmpty) continue;
+      final weekStart = _validDateKey(item['week_start']);
+      if (weekStart == null) continue;
+      await txn.insert(
+        'weekly_plan_items',
+        {
+          'week_start': weekStart,
+          'title': title,
+          'icon_key': (item['icon_key'] ?? 'check').toString(),
+          'target_days':
+              ((item['target_days'] as num?)?.toInt() ?? 3).clamp(1, 7).toInt(),
+          'done_mask':
+              ((item['done_mask'] as num?)?.toInt() ?? 0).clamp(0, 127).toInt(),
+          'created_at':
+              (item['created_at'] ?? DateTime.now().toIso8601String())
+                  .toString(),
+        },
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
   }
 
   Future<void> _restoreAi(

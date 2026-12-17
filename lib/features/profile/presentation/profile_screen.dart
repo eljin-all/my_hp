@@ -26,6 +26,8 @@ import 'package:project_hp/features/reminders/presentation/reminders_provider.da
 import 'package:project_hp/features/reminders/presentation/reminders_screen.dart';
 import 'package:project_hp/features/reports/presentation/widgets/report_export_sheet.dart';
 import 'package:project_hp/features/trends/presentation/trends_screen.dart';
+import 'package:project_hp/features/weekly_summary/presentation/weekly_summary_providers.dart';
+import 'package:project_hp/features/weekly_summary/presentation/weekly_summary_screen.dart';
 import 'package:project_hp/core/theme/app_theme.dart';
 import 'package:project_hp/core/utils/dialogs.dart';
 import 'package:project_hp/core/utils/plural.dart';
@@ -213,6 +215,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             subtitle: 'Средние значения и наблюдения за 7 или 30 дней',
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const TrendsScreen()),
+            ),
+          ),
+          const SizedBox(height: 8),
+          _ProfileTile(
+            icon: Icons.auto_awesome_rounded,
+            color: AppPalette.primary,
+            title: 'Итоги недели',
+            subtitle: 'Сводка за неделю и план на следующую',
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const WeeklySummaryScreen()),
             ),
           ),
           const SizedBox(height: 8),
@@ -743,6 +755,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       ref.read(remindersProvider);
       ref.invalidate(medicationsProvider);
       ref.read(medicationsProvider);
+      ref.invalidate(weeklyPlanProvider);
     } on BackupException catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
