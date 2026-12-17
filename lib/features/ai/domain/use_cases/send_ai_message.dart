@@ -1,6 +1,7 @@
 import 'package:project_hp/features/ai/domain/entities/ai_context.dart';
 import 'package:project_hp/features/ai/domain/entities/ai_models.dart';
 import 'package:project_hp/features/ai/domain/entities/ai_client.dart';
+import 'package:project_hp/features/ai/domain/services/ai_clarifying_heuristics.dart';
 import 'package:project_hp/features/ai/domain/services/ai_context_builder.dart';
 import 'package:project_hp/features/ai/domain/services/ai_prompt_builder.dart';
 import 'package:project_hp/features/ai/domain/services/ai_response_validator.dart';
@@ -42,12 +43,21 @@ class SendAiMessage {
     required AiContext context,
     required AiClient client,
     required AiCancellationToken cancellation,
+    AiResponseMode mode = AiResponseMode.brief,
+    List<AiRequestMessage> history = const [],
     void Function(String cumulativeText)? onDelta,
   }) async {
-    final systemPrompt = _prompts.buildSystemPrompt(context);
+    final systemPrompt = _prompts.buildSystemPrompt(context, mode: mode);
     final request = AiChatRequest(
       messages: [
         AiRequestMessage(role: 'system', content: systemPrompt),
+        for (final message in history)
+          if ((message.role == 'user' || message.role == 'assistant') &&
+              message.content.trim().isNotEmpty)
+            AiRequestMessage(
+              role: message.role,
+              content: message.content.trim(),
+            ),
         AiRequestMessage(role: 'user', content: context.userText.trim()),
       ],
     );
@@ -67,7 +77,11 @@ class SendAiMessage {
     );
   }
 
-  AiResult localFallback({required AiContext context}) {
+  AiResult localFallback({
+    required AiContext context,
+    AiResponseMode mode = AiResponseMode.brief,
+    List<String> previousAssistantTexts = const [],
+  }) {
     final candidates = context.candidates;
     final suggestions = CatalogMatcher.localSuggestions(
       text: context.userText,
@@ -76,22 +90,47 @@ class SendAiMessage {
       activities: candidates.activities,
     );
     final marks = _localMedicationMarks(context);
-    if (suggestions.isEmpty && marks.isEmpty) {
+    final question = AiClarifyingHeuristics.questionFor(
+      text: context.userText,
+      previousAssistantTexts: previousAssistantTexts,
+    );
+    final hasRecords = suggestions.isNotEmpty || marks.isNotEmpty;
+    if (!hasRecords && marks.isEmpty && question == null) {
       return AiResult(
-        reply: 'Пока не нашёл подходящих записей в справочнике. '
-            'Попробуй описать подробнее или добавь запись вручную.',
+        reply: mode == AiResponseMode.recordsOnly
+            ? 'В справочнике пока ничего не нашлось.'
+            : 'Пока не нашёл подходящих записей в справочнике. '
+                'Попробуй описать подробнее или добавь запись вручную.',
         isLocal: true,
         promptVersion: AiPromptBuilder.version,
       );
     }
-    final reply = suggestions.isEmpty
-        ? 'AI сейчас недоступен, но можно отметить приём лекарства из вашего курса.'
-        : 'AI сейчас недоступен, но по справочнику нашлось вот это. '
-            'Проверь и добавь только то, что подходит.';
+    String reply;
+    if (mode == AiResponseMode.recordsOnly) {
+      reply = hasRecords ? '' : 'Уточню детали, чтобы подобрать записи.';
+    } else if (!hasRecords) {
+      reply = mode == AiResponseMode.detailed
+          ? 'AI сейчас недоступен. Чтобы точнее подобрать записи из '
+              'справочника, уточните, пожалуйста, детали.'
+          : 'Уточню пару деталей, чтобы подобрать записи.';
+    } else if (suggestions.isEmpty) {
+      reply = mode == AiResponseMode.detailed
+          ? 'AI сейчас недоступен, но можно отметить приём лекарства из '
+              'вашего активного курса. Это не назначение лечения.'
+          : 'AI сейчас недоступен, но можно отметить приём лекарства из вашего курса.';
+    } else {
+      reply = mode == AiResponseMode.detailed
+          ? 'AI сейчас недоступен, но локальный поиск по справочнику нашёл '
+              'подходящие записи. Проверьте и добавьте только то, что подходит; '
+              'это не диагноз.'
+          : 'AI сейчас недоступен, но по справочнику нашлось вот это. '
+              'Проверь и добавь только то, что подходит.';
+    }
     return AiResult(
       reply: reply,
       suggestions: suggestions,
       medicationMarks: marks,
+      clarifyingQuestion: question ?? '',
       isLocal: true,
       promptVersion: AiPromptBuilder.version,
     );

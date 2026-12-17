@@ -42,6 +42,12 @@ class AiResponseValidator {
 
     final reply = _string(json['reply']).trim();
     final medicationMarks = _parseMedicationMarks(json, context);
+    final clarifyingQuestion = _clipReply(
+      _string(json['clarifying_question'])
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .trim(),
+      220,
+    );
     return AiResult(
       reply: reply.isEmpty ? 'Вот что можно добавить в дневник.' : reply,
       summary: _string(json['summary']).trim(),
@@ -49,10 +55,16 @@ class AiResponseValidator {
       possibleDiseases: possibleDiseases,
       unmatched: unmatched,
       medicationMarks: medicationMarks,
+      clarifyingQuestion: clarifyingQuestion,
       model: model,
       promptVersion: promptVersion,
       latencyMs: latencyMs,
     );
+  }
+
+  static String _clipReply(String value, int maxLength) {
+    if (value.length <= maxLength) return value;
+    return '${value.substring(0, maxLength).trim()}…';
   }
 
   List<AiMedicationMark> _parseMedicationMarks(

@@ -2,6 +2,23 @@ import 'package:project_hp/features/ai/domain/entities/ai_context.dart';
 
 enum AiSuggestionType { activity, trauma, disease }
 
+enum AiResponseMode {
+  brief,
+  detailed,
+  recordsOnly;
+
+  String get label {
+    switch (this) {
+      case AiResponseMode.brief:
+        return 'Кратко';
+      case AiResponseMode.detailed:
+        return 'Подробно';
+      case AiResponseMode.recordsOnly:
+        return 'Только записи';
+    }
+  }
+}
+
 class AiSuggestion {
   final AiSuggestionType type;
   final String id;
@@ -137,6 +154,7 @@ class AiResult {
   final List<AiSuggestion> possibleDiseases;
   final List<String> unmatched;
   final List<AiMedicationMark> medicationMarks;
+  final String clarifyingQuestion;
   final bool isLocal;
   final String? model;
   final String? promptVersion;
@@ -149,11 +167,22 @@ class AiResult {
     this.possibleDiseases = const [],
     this.unmatched = const [],
     this.medicationMarks = const [],
+    this.clarifyingQuestion = '',
     this.isLocal = false,
     this.model,
     this.promptVersion,
     this.latencyMs,
   });
+
+  /// Текст ответа для чата: reply + уточняющий вопрос, если он есть.
+  String get displayReply {
+    final base = reply.trim();
+    final question = clarifyingQuestion.trim();
+    if (question.isEmpty) return base;
+    if (base.isEmpty) return question;
+    if (base.contains(question)) return base;
+    return '$base $question';
+  }
 
   AiResult copyWith({
     String? reply,
@@ -162,6 +191,7 @@ class AiResult {
     List<AiSuggestion>? possibleDiseases,
     List<String>? unmatched,
     List<AiMedicationMark>? medicationMarks,
+    String? clarifyingQuestion,
     bool? isLocal,
     String? model,
     String? promptVersion,
@@ -174,6 +204,7 @@ class AiResult {
       possibleDiseases: possibleDiseases ?? this.possibleDiseases,
       unmatched: unmatched ?? this.unmatched,
       medicationMarks: medicationMarks ?? this.medicationMarks,
+      clarifyingQuestion: clarifyingQuestion ?? this.clarifyingQuestion,
       isLocal: isLocal ?? this.isLocal,
       model: model ?? this.model,
       promptVersion: promptVersion ?? this.promptVersion,
@@ -187,6 +218,7 @@ class AiResult {
         'possibleDiseases': possibleDiseases.map((s) => s.toJson()).toList(),
         'unmatched': unmatched,
         'medicationMarks': medicationMarks.map((m) => m.toJson()).toList(),
+        'clarifyingQuestion': clarifyingQuestion,
         'isLocal': isLocal,
         'model': model,
         'promptVersion': promptVersion,
@@ -225,6 +257,7 @@ class AiResult {
           ? unmatchedRaw.map((e) => e.toString()).toList()
           : const [],
       medicationMarks: marks,
+      clarifyingQuestion: (meta['clarifyingQuestion'] ?? '').toString(),
       isLocal: meta['isLocal'] == true,
       model: meta['model'] as String?,
       promptVersion: meta['promptVersion'] as String?,

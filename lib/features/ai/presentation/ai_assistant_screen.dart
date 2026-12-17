@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:project_hp/core/config/ai_config.dart';
 import 'package:project_hp/core/presentation/widgets/glass.dart';
 import 'package:project_hp/core/theme/app_theme.dart';
+import 'package:project_hp/core/utils/dialogs.dart';
 import 'package:project_hp/features/ai/domain/entities/ai_context.dart';
 import 'package:project_hp/features/ai/domain/entities/ai_message.dart';
 import 'package:project_hp/features/ai/domain/entities/ai_models.dart';
@@ -78,6 +79,25 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
         curve: Curves.easeOutCubic,
       );
     });
+  }
+
+  Future<void> _startNewDialog() async {
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Начать новый диалог?',
+      message: 'Предыдущая переписка сохранится в истории, но AI не будет '
+          'её учитывать в новом диалоге.',
+      confirmLabel: 'Новый диалог',
+      danger: false,
+    );
+    if (!confirmed || !mounted) return;
+    _inputController.clear();
+    _inputFocus.unfocus();
+    await ref.read(aiChatControllerProvider.notifier).startNewConversation();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Начат новый диалог')),
+    );
   }
 
   Future<void> _applyMedicationMark(AiMedicationMark mark) async {
@@ -201,6 +221,12 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
           title: 'AI-ассистент',
           subtitle: 'Опиши день — я предложу записи',
           actions: [
+            if (chat.messages.isNotEmpty)
+              GlassIconButton(
+                icon: Icons.add_comment_rounded,
+                tooltip: 'Новый диалог',
+                onTap: chat.loading ? null : _startNewDialog,
+              ),
             GlassIconButton(
               icon: Icons.info_outline_rounded,
               onTap: () => _showInfo(context),
@@ -397,6 +423,25 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
                 ),
         ),
         Padding(
+          padding: const EdgeInsets.fromLTRB(18, 0, 18, 6),
+          child: Row(
+            children: [
+              for (final mode in AiResponseMode.values) ...[
+                GlassChip(
+                  label: mode.label,
+                  selected: chat.mode == mode,
+                  onTap: chat.loading
+                      ? null
+                      : () => ref
+                          .read(aiChatControllerProvider.notifier)
+                          .setMode(mode),
+                ),
+                if (mode != AiResponseMode.values.last) const SizedBox(width: 8),
+              ],
+            ],
+          ),
+        ),
+        Padding(
           padding: const EdgeInsets.fromLTRB(14, 4, 14, 98),
           child: GlassContainer(
             padding: const EdgeInsets.fromLTRB(6, 6, 6, 6),
@@ -470,6 +515,11 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
             'Я не ставлю диагнозы и не назначаю лечение. '
             'Я только нахожу подходящие записи в твоём справочнике '
             'и предлагаю их. Добавляешь ты сам.\n\n'
+            'Я помню последние сообщения текущего диалога и могу задавать '
+            'уточняющие вопросы о симптомах. Режимы «Кратко», «Подробно» и '
+            '«Только записи» меняют формат ответа. Без сети локальные '
+            'эвристики продолжают уточнять детали по справочнику. '
+            'Кнопка «Новый диалог» начинает разговор с чистого листа.\n\n'
             'Ключ OpenCode Go лежит в ${AiConfig.secretsPath} '
             'или в защищённом хранилище устройства (настройки AI в профиле). '
             'Модель и endpoint — в lib/core/config/ai_config.dart. '

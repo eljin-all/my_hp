@@ -8,6 +8,7 @@ import 'package:project_hp/features/ai/domain/entities/ai_context.dart';
 import 'package:project_hp/features/ai/domain/entities/ai_exception.dart';
 import 'package:project_hp/features/ai/domain/entities/ai_message.dart';
 import 'package:project_hp/features/ai/domain/entities/ai_models.dart';
+import 'package:project_hp/features/ai/domain/services/ai_dialogue_history.dart';
 import 'package:project_hp/features/ai/presentation/ai_providers.dart';
 import 'package:project_hp/features/diary/presentation/diary_provider.dart';
 import 'package:project_hp/features/hp/presentation/health_state_provider.dart';
@@ -25,6 +26,7 @@ class AiChatState {
   final List<AiSuggestion> suggestions;
   final List<AiSuggestion> possibleDiseases;
   final List<AiMedicationMark> medicationMarks;
+  final AiResponseMode mode;
   final Set<String> applied;
   final String? lastUserText;
   final bool cancelled;
@@ -39,6 +41,7 @@ class AiChatState {
     this.suggestions = const [],
     this.possibleDiseases = const [],
     this.medicationMarks = const [],
+    this.mode = AiResponseMode.brief,
     this.applied = const {},
     this.lastUserText,
     this.cancelled = false,
@@ -54,6 +57,7 @@ class AiChatState {
     List<AiSuggestion>? suggestions,
     List<AiSuggestion>? possibleDiseases,
     List<AiMedicationMark>? medicationMarks,
+    AiResponseMode? mode,
     Set<String>? applied,
     Object? lastUserText = _unset,
     bool? cancelled,
@@ -70,6 +74,7 @@ class AiChatState {
       suggestions: suggestions ?? this.suggestions,
       possibleDiseases: possibleDiseases ?? this.possibleDiseases,
       medicationMarks: medicationMarks ?? this.medicationMarks,
+      mode: mode ?? this.mode,
       applied: applied ?? this.applied,
       lastUserText: identical(lastUserText, _unset)
           ? this.lastUserText
@@ -163,6 +168,15 @@ class AiChatController extends AsyncNotifier<AiChatState> {
       final convId =
           current.conversationId ?? (await repo.createConversation()).id;
       conversationId = convId;
+      final history = AiDialogueHistory.fromMessages(current.messages);
+      final previousAssistantTexts = current.messages
+          .where(
+            (message) =>
+                message.role == AiMessageRole.assistant &&
+                message.status == AiMessageStatus.sent,
+          )
+          .map((message) => message.text)
+          .toList();
       await repo.touchConversation(convId, firstMessage: text);
       final userMessage = AiMessage(
         id: AiChatRepository.newId('u'),
@@ -204,6 +218,8 @@ class AiChatController extends AsyncNotifier<AiChatState> {
           context: context,
           client: client,
           cancellation: activeToken,
+          mode: current.mode,
+          history: history,
           onDelta: (cumulative) {
             if (activeToken.isCancelled) return;
             final latest = state.valueOrNull;
@@ -226,7 +242,11 @@ class AiChatController extends AsyncNotifier<AiChatState> {
           return;
         }
         if (context != null) {
-          final fallback = useCase.localFallback(context: context);
+          final fallback = useCase.localFallback(
+            context: context,
+            mode: current.mode,
+            previousAssistantTexts: previousAssistantTexts,
+          );
           await _finishWithResult(
             fallback,
             conversationId: convId,
@@ -246,7 +266,11 @@ class AiChatController extends AsyncNotifier<AiChatState> {
         }
         final message = error.toString();
         if (context != null) {
-          final fallback = useCase.localFallback(context: context);
+          final fallback = useCase.localFallback(
+            context: context,
+            mode: current.mode,
+            previousAssistantTexts: previousAssistantTexts,
+          );
           await _finishWithResult(
             fallback,
             conversationId: convId,
@@ -299,6 +323,29 @@ class AiChatController extends AsyncNotifier<AiChatState> {
     }
   }
 
+  void setMode(AiResponseMode mode) {
+    final current = state.valueOrNull;
+    if (current == null) {
+      state = AsyncValue.data(AiChatState(mode: mode));
+      return;
+    }
+    if (current.loading) return;
+    state = AsyncValue.data(current.copyWith(mode: mode));
+  }
+
+  Future<void> startNewConversation() async {
+    final current = state.valueOrNull;
+    if (_sending || current?.loading == true) return;
+    final conversation =
+        await ref.read(aiChatRepositoryProvider).createConversation();
+    state = AsyncValue.data(
+      AiChatState(
+        conversationId: conversation.id,
+        mode: current?.mode ?? AiResponseMode.brief,
+      ),
+    );
+  }
+
   void markApplied(String id) {
     final current = state.valueOrNull;
     if (current == null) return;
@@ -314,11 +361,14 @@ class AiChatController extends AsyncNotifier<AiChatState> {
     required String? errorMessage,
   }) async {
     final repo = ref.read(aiChatRepositoryProvider);
+    final displayText = result.displayReply.isEmpty
+        ? 'Записи из справочника.'
+        : result.displayReply;
     final assistantMessage = AiMessage(
       id: AiChatRepository.newId('a'),
       conversationId: conversationId,
       role: AiMessageRole.assistant,
-      text: result.reply,
+      text: displayText,
       status: AiMessageStatus.sent,
       createdAt: DateTime.now(),
       metaJson: jsonEncode(result.metaToJson()),
