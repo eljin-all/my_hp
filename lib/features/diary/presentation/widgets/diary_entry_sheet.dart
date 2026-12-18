@@ -116,21 +116,15 @@ class _DiaryEntrySheetState extends ConsumerState<DiaryEntrySheet> {
                   height: 62,
                   decoration: BoxDecoration(
                     color: selected
-                        ? theme.colorScheme.primary.withValues(alpha: 0.18)
-                        : Colors.white.withValues(
-                            alpha: theme.brightness == Brightness.dark
-                                ? 0.06
-                                : 0.4,
-                          ),
+                        ? theme.colorScheme.primary.withValues(alpha: 0.14)
+                        : (theme.brightness == Brightness.dark
+                            ? AppPalette.darkSurfaceRaised
+                            : AppPalette.lightSurfaceRaised),
                     borderRadius: BorderRadius.circular(20),
                     border: Border.all(
                       color: selected
-                          ? theme.colorScheme.primary.withValues(alpha: 0.55)
-                          : Colors.white.withValues(
-                              alpha: theme.brightness == Brightness.dark
-                                  ? 0.08
-                                  : 0.6,
-                            ),
+                          ? theme.colorScheme.primary
+                          : theme.colorScheme.outlineVariant,
                     ),
                   ),
                   child: Center(
@@ -244,9 +238,9 @@ class _SliderRow extends StatelessWidget {
         SliderTheme(
           data: SliderTheme.of(context).copyWith(
             activeTrackColor: color,
-            thumbColor: Colors.white,
-            overlayColor: color.withValues(alpha: 0.18),
-            inactiveTrackColor: color.withValues(alpha: 0.18),
+            thumbColor: theme.colorScheme.primary,
+            overlayColor: color.withValues(alpha: 0.14),
+            inactiveTrackColor: theme.colorScheme.outlineVariant,
             trackHeight: 5,
           ),
           child: child,

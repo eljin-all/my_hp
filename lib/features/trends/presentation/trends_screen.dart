@@ -432,8 +432,7 @@ class _SparklinePainter extends CustomPainter {
         ..strokeJoin = StrokeJoin.round,
     );
     for (final point in points) {
-      canvas.drawCircle(point, 2.2, Paint()..color = Colors.white);
-      canvas.drawCircle(point, 1.4, Paint()..color = color);
+      canvas.drawCircle(point, 2.2, Paint()..color = color);
     }
   }
 

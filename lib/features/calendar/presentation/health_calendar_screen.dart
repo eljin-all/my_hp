@@ -219,17 +219,13 @@ class _CalendarDayCell extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
         decoration: BoxDecoration(
           color: hasData
-              ? AppPalette.primary.withValues(alpha: 0.13)
-              : Colors.white.withValues(
-                  alpha: theme.brightness == Brightness.dark ? 0.04 : 0.28,
-                ),
+              ? AppPalette.primary.withValues(alpha: 0.10)
+              : theme.colorScheme.surface,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
             color: isToday
                 ? AppPalette.primary
-                : Colors.white.withValues(
-                    alpha: theme.brightness == Brightness.dark ? 0.08 : 0.55,
-                  ),
+                : theme.colorScheme.outlineVariant,
             width: isToday ? 1.6 : 1,
           ),
         ),

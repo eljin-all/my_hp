@@ -50,15 +50,15 @@ class DiaryEntry {
   Color get moodColor {
     switch (mood) {
       case 1:
-        return const Color(0xFFFF6B6B);
+        return const Color(0xFFB54D4D);
       case 2:
-        return const Color(0xFFFFA94D);
+        return const Color(0xFFA56A54);
       case 3:
-        return const Color(0xFFFFD43B);
+        return const Color(0xFFB88972);
       case 4:
-        return const Color(0xFF69DB7C);
+        return const Color(0xFFBC6B6B);
       default:
-        return const Color(0xFF38D9A9);
+        return const Color(0xFFBF7777);
     }
   }
 

@@ -128,29 +128,25 @@ class ThemeChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     return Expanded(
       child: GestureDetector(
         onTap: onTap,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 220),
+          duration: const Duration(milliseconds: 160),
           padding: const EdgeInsets.symmetric(vertical: 11),
           decoration: BoxDecoration(
             color: selected
-                ? Theme.of(context).colorScheme.primary
-                : Colors.white.withValues(
-                    alpha: Theme.of(context).brightness == Brightness.dark
-                        ? 0.06
-                        : 0.4,
-                  ),
+                ? theme.colorScheme.primary
+                : (isDark
+                    ? AppPalette.darkSurfaceRaised
+                    : AppPalette.lightSurfaceRaised),
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
               color: selected
                   ? Colors.transparent
-                  : Colors.white.withValues(
-                      alpha: Theme.of(context).brightness == Brightness.dark
-                          ? 0.08
-                          : 0.6,
-                    ),
+                  : theme.colorScheme.outlineVariant,
             ),
           ),
           child: Column(
@@ -159,17 +155,17 @@ class ThemeChip extends StatelessWidget {
                 icon,
                 size: 18,
                 color: selected
-                    ? Colors.white
-                    : Theme.of(context).colorScheme.onSurface,
+                    ? theme.colorScheme.onPrimary
+                    : theme.colorScheme.onSurface,
               ),
               const SizedBox(height: 3),
               Text(
                 label,
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                style: theme.textTheme.labelSmall?.copyWith(
                   fontWeight: FontWeight.w700,
                   color: selected
-                      ? Colors.white
-                      : Theme.of(context).colorScheme.onSurface,
+                      ? theme.colorScheme.onPrimary
+                      : theme.colorScheme.onSurface,
                 ),
               ),
             ],
@@ -272,14 +268,19 @@ class ProfileFooter extends StatelessWidget {
           const SizedBox(height: 12),
           Row(
             children: [
-              TextButton(
-                onPressed: resetEnabled ? onReset : null,
-                child: const Text(
-                  'Сбросить данные здоровья',
-                  style: TextStyle(color: AppPalette.danger),
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    onPressed: resetEnabled ? onReset : null,
+                    child: const Text(
+                      'Сбросить данные здоровья',
+                      style: TextStyle(color: AppPalette.danger),
+                    ),
+                  ),
                 ),
               ),
-              const Spacer(),
+              const SizedBox(width: 8),
               Text(
                 'v2.0',
                 style: theme.textTheme.labelSmall?.copyWith(

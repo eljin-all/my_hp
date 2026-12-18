@@ -56,37 +56,10 @@ class _DeadScreenState extends State<DeadScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF07060A),
+      backgroundColor: AppPalette.darkBackground[0],
       body: Stack(
         fit: StackFit.expand,
         children: [
-          const DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: RadialGradient(
-                center: Alignment(0, -0.2),
-                radius: 1.1,
-                colors: [
-                  Color(0xFF3B0A12),
-                  Color(0xFF12070B),
-                  Color(0xFF07060A),
-                ],
-              ),
-            ),
-          ),
-          Align(
-            alignment: Alignment.topCenter,
-            child: Container(
-              height: 280,
-              decoration: BoxDecoration(
-                gradient: RadialGradient(
-                  colors: [
-                    AppPalette.danger.withValues(alpha: 0.28),
-                    Colors.transparent,
-                  ],
-                ),
-              ),
-            ),
-          ),
           SafeArea(
             child: Center(
               child: AnimatedBuilder(
@@ -104,7 +77,7 @@ class _DeadScreenState extends State<DeadScreen>
                   padding: const EdgeInsets.symmetric(horizontal: 24),
                   child: GlassContainer(
                     strong: true,
-                    tint: const Color(0xFF2A0E16),
+                    tint: AppPalette.primary,
                     padding: const EdgeInsets.fromLTRB(24, 30, 24, 24),
                     borderRadius: BorderRadius.circular(34),
                     child: Column(
@@ -113,27 +86,13 @@ class _DeadScreenState extends State<DeadScreen>
                         Container(
                           width: 84,
                           height: 84,
-                          decoration: BoxDecoration(
+                          decoration: const BoxDecoration(
                             shape: BoxShape.circle,
-                            gradient: const LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: [
-                                AppPalette.danger,
-                                Color(0xFF8B1E3F),
-                              ],
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: AppPalette.danger.withValues(alpha: 0.4),
-                                blurRadius: 40,
-                                spreadRadius: 4,
-                              ),
-                            ],
+                            color: Color(0xFFD98A8A),
                           ),
                           child: const Icon(
                             Icons.favorite_border_rounded,
-                            color: Colors.white,
+                            color: Color(0xFF231515),
                             size: 38,
                           ),
                         ),
@@ -142,10 +101,10 @@ class _DeadScreenState extends State<DeadScreen>
                           'ТЫ НА НУЛЕ',
                           textAlign: TextAlign.center,
                           style: TextStyle(
-                            color: Color(0xFFFF8FA3),
+                            color: Color(0xFFE3A3A3),
                             fontSize: 30,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 4,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 1,
                           ),
                         ),
                         const SizedBox(height: 10),
@@ -165,7 +124,7 @@ class _DeadScreenState extends State<DeadScreen>
                           child: GlassButton(
                             label: 'Восстановиться',
                             icon: Icons.bolt_rounded,
-                            color: AppPalette.pink,
+                            color: const Color(0xFFE09393),
                             onTap: () => _close(true),
                           ),
                         ),

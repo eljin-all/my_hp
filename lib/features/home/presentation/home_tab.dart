@@ -212,7 +212,6 @@ class _HomeTabState extends ConsumerState<HomeTab> {
           const SizedBox(height: 18),
           GlassContainer(
             padding: const EdgeInsets.all(18),
-            tint: AppPalette.primary,
             onTap: widget.onOpenAi,
             child: Row(
               children: [
@@ -220,23 +219,12 @@ class _HomeTabState extends ConsumerState<HomeTab> {
                   width: 48,
                   height: 48,
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(16),
-                    gradient: const LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [AppPalette.primary, AppPalette.pink],
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppPalette.primary.withValues(alpha: 0.3),
-                        blurRadius: 18,
-                        offset: const Offset(0, 8),
-                      ),
-                    ],
+                    borderRadius: BorderRadius.circular(14),
+                    color: theme.colorScheme.primary.withValues(alpha: 0.12),
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.auto_awesome_rounded,
-                    color: Colors.white,
+                    color: theme.colorScheme.primary,
                     size: 24,
                   ),
                 ),

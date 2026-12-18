@@ -111,14 +111,7 @@ class _SystemCard extends StatelessWidget {
               width: double.infinity,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(20),
-                gradient: RadialGradient(
-                  center: Alignment.topCenter,
-                  radius: 1.2,
-                  colors: [
-                    system.accent.withValues(alpha: 0.3),
-                    system.accent.withValues(alpha: 0.04),
-                  ],
-                ),
+                color: system.accent.withValues(alpha: 0.08),
               ),
               child: Stack(
                 children: [

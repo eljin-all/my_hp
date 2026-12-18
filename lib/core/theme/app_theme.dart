@@ -2,23 +2,35 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 class AppPalette {
-  static const primary = Color(0xFF6677FF);
-  static const primaryDeep = Color(0xFF4B5BFF);
-  static const pink = Color(0xFFFF6F9C);
-  static const mint = Color(0xFF45D6C4);
-  static const amber = Color(0xFFFFC15A);
-  static const danger = Color(0xFFFF5C6C);
+  // Тёплая приглушённая красная шкала: белый/чёрный как основа и мягкий
+  // «капиллярный» красный только для акцента, статуса и ключевых цифр.
+  static const primary = Color(0xFFB85A5A);
+  static const primaryDeep = Color(0xFF994444);
+  static const pink = Color(0xFFBF7777);
+  static const mint = Color(0xFFBC6B6B);
+  static const amber = Color(0xFFA56A54);
+  static const danger = Color(0xFFB54D4D);
+
+  static const lightSurface = Color(0xFFFFFFFF);
+  static const lightSurfaceRaised = Color(0xFFF6F2F1);
+  static const lightOutline = Color(0xFFDED6D3);
+  static const lightOutlineVariant = Color(0xFFEEE8E6);
+
+  static const darkSurface = Color(0xFF161414);
+  static const darkSurfaceRaised = Color(0xFF211D1D);
+  static const darkOutline = Color(0xFF3A3332);
+  static const darkOutlineVariant = Color(0xFF292424);
 
   static const lightBackground = [
-    Color(0xFFF8F9FF),
-    Color(0xFFEEF3FF),
-    Color(0xFFFDF1F8),
+    Color(0xFFFFFFFF),
+    Color(0xFFFFFFFF),
+    Color(0xFFFDFBFB),
   ];
 
   static const darkBackground = [
-    Color(0xFF080910),
-    Color(0xFF101321),
-    Color(0xFF1A1024),
+    Color(0xFF0B0A0A),
+    Color(0xFF0D0C0C),
+    Color(0xFF100E0E),
   ];
 }
 
@@ -30,24 +42,26 @@ class AppTheme {
     final isDark = brightness == Brightness.dark;
     final scheme = ColorScheme(
       brightness: brightness,
-      primary: isDark ? const Color(0xFF9AA8FF) : AppPalette.primary,
-      onPrimary: Colors.white,
-      secondary: isDark ? const Color(0xFFFF8FB2) : AppPalette.pink,
-      onSecondary: Colors.white,
-      error: AppPalette.danger,
-      onError: Colors.white,
-      surface: isDark ? const Color(0xFF151826) : Colors.white,
-      onSurface: isDark ? const Color(0xFFF5F6FF) : const Color(0xFF141620),
-      surfaceContainerHighest:
-          isDark ? const Color(0xFF202437) : const Color(0xFFEEF0F8),
-      outline: isDark ? const Color(0xFF343A52) : const Color(0xFFD8DCEA),
-      outlineVariant:
-          isDark ? const Color(0xFF23283C) : const Color(0xFFE7E9F2),
+      primary: isDark ? const Color(0xFFE09393) : AppPalette.primary,
+      onPrimary: isDark ? const Color(0xFF231515) : Colors.white,
+      secondary: isDark ? const Color(0xFFD9A09A) : AppPalette.primaryDeep,
+      onSecondary: isDark ? const Color(0xFF231515) : Colors.white,
+      error: isDark ? const Color(0xFFE29B9B) : AppPalette.danger,
+      onError: isDark ? const Color(0xFF231515) : Colors.white,
+      surface: isDark ? AppPalette.darkSurface : AppPalette.lightSurface,
+      onSurface: isDark ? const Color(0xFFF3EFED) : const Color(0xFF1E1918),
+      surfaceContainerHighest: isDark
+          ? AppPalette.darkSurfaceRaised
+          : AppPalette.lightSurfaceRaised,
+      outline: isDark ? AppPalette.darkOutline : AppPalette.lightOutline,
+      outlineVariant: isDark
+          ? AppPalette.darkOutlineVariant
+          : AppPalette.lightOutlineVariant,
       shadow: Colors.black,
       scrim: Colors.black,
-      inverseSurface: isDark ? Colors.white : Colors.black,
-      onInverseSurface: isDark ? Colors.black : Colors.white,
-      inversePrimary: AppPalette.primaryDeep,
+      inverseSurface: isDark ? const Color(0xFFF3EFED) : const Color(0xFF1E1918),
+      onInverseSurface: isDark ? const Color(0xFF1E1918) : Colors.white,
+      inversePrimary: isDark ? AppPalette.primary : const Color(0xFFE09393),
     );
 
     final base = ThemeData(
@@ -112,13 +126,13 @@ class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: isDark
-            ? Colors.white.withValues(alpha: 0.07)
-            : Colors.white.withValues(alpha: 0.55),
+            ? const Color(0xFF1F1B1B)
+            : AppPalette.lightSurfaceRaised,
         hintStyle: TextStyle(
-          color: scheme.onSurface.withValues(alpha: 0.45),
+          color: scheme.onSurface.withValues(alpha: 0.42),
           fontWeight: FontWeight.w500,
         ),
-        labelStyle: TextStyle(color: scheme.onSurface.withValues(alpha: 0.6)),
+        labelStyle: TextStyle(color: scheme.onSurface.withValues(alpha: 0.62)),
         contentPadding:
             const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
         border: OutlineInputBorder(
@@ -127,16 +141,12 @@ class AppTheme {
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(18),
-          borderSide: BorderSide(
-            color: isDark
-                ? Colors.white.withValues(alpha: 0.08)
-                : Colors.white.withValues(alpha: 0.7),
-          ),
+          borderSide: BorderSide(color: scheme.outlineVariant),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(18),
           borderSide: BorderSide(
-            color: scheme.primary.withValues(alpha: 0.65),
+            color: scheme.primary.withValues(alpha: 0.72),
             width: 1.4,
           ),
         ),
@@ -144,7 +154,7 @@ class AppTheme {
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
         backgroundColor:
-            isDark ? const Color(0xFF252A3D) : const Color(0xFF1C1E27),
+            isDark ? const Color(0xFF2A2424) : const Color(0xFF241E1E),
         contentTextStyle: const TextStyle(
           color: Colors.white,
           fontWeight: FontWeight.w500,
@@ -161,8 +171,8 @@ class AppTheme {
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: isDark
-            ? const Color(0xFF171A2A).withValues(alpha: 0.96)
-            : Colors.white.withValues(alpha: 0.96),
+            ? const Color(0xFF1B1818)
+            : Colors.white,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(28),

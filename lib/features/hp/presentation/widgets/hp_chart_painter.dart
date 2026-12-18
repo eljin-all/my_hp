@@ -142,24 +142,9 @@ class HpChartPainter extends CustomPainter {
       );
     canvas.drawPath(fillPath, fillPaint);
 
-    // Свечение линии.
-    final glowPaint = Paint()
-      ..color = lineColor.withValues(alpha: 0.25)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 8
-      ..strokeCap = StrokeCap.round
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8);
-    canvas.drawPath(path, glowPaint);
-
     // Сама линия.
     final linePaint = Paint()
-      ..shader = LinearGradient(
-        colors: [
-          lineColor.withValues(alpha: 0.65),
-          lineColor,
-          Color.lerp(lineColor, const Color(0xFFFFB86B), 0.4) ?? lineColor,
-        ],
-      ).createShader(Rect.fromLTWH(0, 0, size.width, 0))
+      ..color = lineColor
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.6
       ..strokeCap = StrokeCap.round
@@ -181,12 +166,7 @@ class HpChartPainter extends CustomPainter {
       }
       canvas.drawCircle(
         point,
-        isHovered ? 6.5 : 2.8,
-        Paint()..color = Colors.white,
-      );
-      canvas.drawCircle(
-        point,
-        isHovered ? 4.5 : 1.8,
+        isHovered ? 4.5 : 2.6,
         Paint()..color = isHovered ? lineColor : pointColor,
       );
     }

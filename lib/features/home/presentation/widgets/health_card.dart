@@ -70,18 +70,7 @@ class _HealthContent extends StatelessWidget {
                                 ? AppPalette.danger
                                 : percent <= 0.7
                                     ? AppPalette.amber
-                                    : AppPalette.mint,
-                            boxShadow: [
-                              BoxShadow(
-                                color: (percent <= 0.4
-                                        ? AppPalette.danger
-                                        : percent <= 0.7
-                                            ? AppPalette.amber
-                                            : AppPalette.mint)
-                                    .withValues(alpha: 0.5),
-                                blurRadius: 10,
-                              ),
-                            ],
+                                    : AppPalette.primary,
                           ),
                         ),
                         const SizedBox(width: 8),
@@ -187,7 +176,7 @@ class _HealthContent extends StatelessWidget {
                 GlassPill(
                   label: 'восстановление +${state.reviveBonus}',
                   icon: Icons.bolt_rounded,
-                  color: AppPalette.mint,
+                  color: AppPalette.primary,
                 ),
             ],
           ),
@@ -213,6 +202,8 @@ class _HealthSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final placeholder =
+        Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.07);
     return GlassContainer(
       borderRadius: BorderRadius.circular(34),
       child: Column(
@@ -222,7 +213,7 @@ class _HealthSkeleton extends StatelessWidget {
             width: 120,
             height: 14,
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.35),
+              color: placeholder,
               borderRadius: BorderRadius.circular(20),
             ),
           ),
@@ -231,7 +222,7 @@ class _HealthSkeleton extends StatelessWidget {
             width: 210,
             height: 34,
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.28),
+              color: placeholder,
               borderRadius: BorderRadius.circular(20),
             ),
           ),
@@ -243,7 +234,7 @@ class _HealthSkeleton extends StatelessWidget {
                 height: 110,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: Colors.white.withValues(alpha: 0.22),
+                  color: placeholder,
                 ),
               ),
               const SizedBox(width: 24),
@@ -253,7 +244,7 @@ class _HealthSkeleton extends StatelessWidget {
                     Container(
                       height: 12,
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.25),
+                        color: placeholder,
                         borderRadius: BorderRadius.circular(20),
                       ),
                     ),
@@ -261,7 +252,7 @@ class _HealthSkeleton extends StatelessWidget {
                     Container(
                       height: 12,
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.2),
+                        color: placeholder,
                         borderRadius: BorderRadius.circular(20),
                       ),
                     ),

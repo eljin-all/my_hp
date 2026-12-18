@@ -406,7 +406,9 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
                     backgroundColor: chat.loading
                         ? AppPalette.danger
                         : theme.colorScheme.primary,
-                    foregroundColor: Colors.white,
+                    foregroundColor: chat.loading
+                        ? Colors.white
+                        : theme.colorScheme.onPrimary,
                     minimumSize: const Size(44, 44),
                   ),
                   icon: Icon(

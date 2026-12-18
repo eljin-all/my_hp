@@ -66,23 +66,12 @@ class _SplashScreen extends StatelessWidget {
                   width: 78,
                   height: 78,
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(26),
-                    gradient: const LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [AppPalette.primary, AppPalette.pink],
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppPalette.primary.withValues(alpha: 0.35),
-                        blurRadius: 30,
-                        offset: const Offset(0, 12),
-                      ),
-                    ],
+                    borderRadius: BorderRadius.circular(22),
+                    color: theme.colorScheme.primary,
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.favorite_rounded,
-                    color: Colors.white,
+                    color: theme.colorScheme.onPrimary,
                     size: 38,
                   ),
                 ),

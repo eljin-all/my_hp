@@ -175,25 +175,21 @@ class _ReminderEditSheetState extends State<ReminderEditSheet> {
                     shape: BoxShape.circle,
                     color: (_mask & (1 << i)) != 0
                         ? theme.colorScheme.primary
-                        : Colors.white.withValues(
-                            alpha: theme.brightness == Brightness.dark
-                                ? 0.08
-                                : 0.45,
-                          ),
+                        : (theme.brightness == Brightness.dark
+                            ? AppPalette.darkSurfaceRaised
+                            : AppPalette.lightSurfaceRaised),
                     border: Border.all(
-                      color: Colors.white.withValues(
-                        alpha: theme.brightness == Brightness.dark
-                            ? 0.12
-                            : 0.7,
-                      ),
+                      color: (_mask & (1 << i)) != 0
+                          ? Colors.transparent
+                          : theme.colorScheme.outlineVariant,
                     ),
                   ),
                   child: Text(
                     Reminder.weekdayShort[i],
                     style: theme.textTheme.labelSmall?.copyWith(
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w700,
                       color: (_mask & (1 << i)) != 0
-                          ? Colors.white
+                          ? theme.colorScheme.onPrimary
                           : theme.colorScheme.onSurface,
                     ),
                   ),

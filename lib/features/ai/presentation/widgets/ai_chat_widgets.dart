@@ -17,6 +17,7 @@ class AiMessageBubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     final isUser = role == AiMessageRole.user;
     return Align(
       alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
@@ -27,26 +28,9 @@ class AiMessageBubble extends StatelessWidget {
         margin: const EdgeInsets.only(bottom: 8),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         decoration: BoxDecoration(
-          gradient: isUser
-              ? LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    theme.colorScheme.primary,
-                    Color.lerp(
-                          theme.colorScheme.primary,
-                          AppPalette.pink,
-                          0.3,
-                        ) ??
-                        theme.colorScheme.primary,
-                  ],
-                )
-              : null,
           color: isUser
-              ? null
-              : Colors.white.withValues(
-                  alpha: theme.brightness == Brightness.dark ? 0.08 : 0.5,
-                ),
+              ? theme.colorScheme.primary
+              : (isDark ? AppPalette.darkSurfaceRaised : AppPalette.lightSurface),
           borderRadius: BorderRadius.only(
             topLeft: const Radius.circular(20),
             topRight: const Radius.circular(20),
@@ -55,16 +39,14 @@ class AiMessageBubble extends StatelessWidget {
           ),
           border: isUser
               ? null
-              : Border.all(
-                  color: Colors.white.withValues(
-                    alpha: theme.brightness == Brightness.dark ? 0.1 : 0.7,
-                  ),
-                ),
+              : Border.all(color: theme.colorScheme.outlineVariant),
         ),
         child: Text(
           text,
           style: theme.textTheme.bodyMedium?.copyWith(
-            color: isUser ? Colors.white : theme.colorScheme.onSurface,
+            color: isUser
+                ? theme.colorScheme.onPrimary
+                : theme.colorScheme.onSurface,
             height: 1.4,
             fontWeight: FontWeight.w500,
           ),
@@ -97,7 +79,7 @@ class AiMedicationMarkCard extends StatelessWidget {
     return GlassContainer(
       padding: const EdgeInsets.all(14),
       borderRadius: BorderRadius.circular(22),
-      tint: AppPalette.pink,
+      tint: AppPalette.primary,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -107,12 +89,12 @@ class AiMedicationMarkCard extends StatelessWidget {
                 width: 38,
                 height: 38,
                 decoration: BoxDecoration(
-                  color: AppPalette.pink.withValues(alpha: 0.16),
+                  color: AppPalette.primary.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(13),
                 ),
                 child: const Icon(
                   Icons.medication_rounded,
-                  color: AppPalette.pink,
+                  color: AppPalette.primary,
                   size: 20,
                 ),
               ),

@@ -95,14 +95,14 @@ class MedicationDoseTile extends StatelessWidget {
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
                         color: taken
-                            ? Colors.white
+                            ? theme.colorScheme.onPrimary
                             : theme.colorScheme.onSurface,
                       ),
                     )
                   : Icon(
                       taken ? Icons.check_rounded : Icons.medication_rounded,
                       size: 20,
-                      color: taken ? Colors.white : color,
+                      color: taken ? theme.colorScheme.onPrimary : color,
                     ),
             ),
             const SizedBox(width: 12),

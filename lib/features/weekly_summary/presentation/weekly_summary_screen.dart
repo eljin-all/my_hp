@@ -600,10 +600,10 @@ class _PlanItemCard extends StatelessWidget {
                             ),
                           ),
                           child: item.doneOn(i)
-                              ? const Icon(
+                              ? Icon(
                                   Icons.check_rounded,
                                   size: 18,
-                                  color: Colors.white,
+                                  color: theme.colorScheme.onPrimary,
                                 )
                               : busyDays.contains('${item.id}:$i')
                               ? Padding(

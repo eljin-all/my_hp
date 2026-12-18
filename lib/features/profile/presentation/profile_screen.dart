@@ -109,7 +109,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           const SizedBox(height: 8),
           ProfileTile(
             icon: Icons.insights_rounded,
-            color: AppPalette.mint,
+            color: AppPalette.primary,
             title: 'Тренды',
             subtitle: 'Средние значения и наблюдения за 7 или 30 дней',
             onTap: () => ProfileNavigation.openTrends(context),
@@ -125,7 +125,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           const SizedBox(height: 8),
           ProfileTile(
             icon: Icons.medical_information_rounded,
-            color: AppPalette.danger,
+            color: AppPalette.primary,
             title: 'Мои болезни',
             subtitle: 'Диагнозы и их влияние на HP',
             trailing: '${health?.selectedDiseases.length ?? 0}',
@@ -140,7 +140,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           const SizedBox(height: 8),
           ProfileTile(
             icon: Icons.healing_rounded,
-            color: AppPalette.amber,
+            color: AppPalette.primary,
             title: 'Мои симптомы и травмы',
             subtitle: 'То, что беспокоит сейчас',
             trailing: '${health?.selectedTraumas.length ?? 0}',
@@ -155,7 +155,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           const SizedBox(height: 8),
           ProfileTile(
             icon: Icons.directions_run_rounded,
-            color: AppPalette.mint,
+            color: AppPalette.primary,
             title: 'Мои активности',
             subtitle: 'Привычки, которые дают HP',
             trailing: '${health?.selectedActivities.length ?? 0}',
@@ -170,7 +170,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           const SizedBox(height: 8),
           ProfileTile(
             icon: Icons.medication_rounded,
-            color: AppPalette.pink,
+            color: AppPalette.primary,
             title: 'Лекарства и курсы',
             subtitle: medicationSummary.activeCourses > 0
                 ? 'Активных курсов: ${medicationSummary.activeCourses}'
@@ -183,7 +183,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           const SizedBox(height: 8),
           ProfileTile(
             icon: Icons.auto_stories_rounded,
-            color: AppPalette.pink,
+            color: AppPalette.primary,
             title: 'Дневник',
             subtitle: diary.isEmpty
                 ? 'Пока нет записей'
@@ -205,7 +205,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           const SizedBox(height: 8),
           ProfileTile(
             icon: Icons.menu_book_rounded,
-            color: AppPalette.mint,
+            color: AppPalette.primary,
             title: 'Справочники',
             subtitle: 'Питание, привычки, кожа, стоматология, анализы',
             onTap: () => ProfileNavigation.openReferences(context),
@@ -229,7 +229,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           const SizedBox(height: 8),
           ProfileTile(
             icon: Icons.notifications_active_rounded,
-            color: AppPalette.amber,
+            color: AppPalette.primary,
             title: 'Напоминания',
             subtitle: 'Записать день, сон и самочувствие',
             onTap: () => ProfileNavigation.openReminders(context),
@@ -247,7 +247,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           const SizedBox(height: 10),
           ProfileTile(
             icon: Icons.lock_outline_rounded,
-            color: AppPalette.mint,
+            color: AppPalette.primary,
             title: 'Экспортировать бэкап',
             subtitle: 'Зашифрованный E2E-файл: профиль, дневник, HP и AI-чаты',
             onTap: _backupBusy ? () {} : _exportBackup,
@@ -263,7 +263,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           const SizedBox(height: 8),
           ProfileTile(
             icon: Icons.description_rounded,
-            color: AppPalette.pink,
+            color: AppPalette.primary,
             title: 'Отчёт для врача',
             subtitle: 'PDF или CSV за выбранный период, без пароля',
             onTap: () => showGlassSheet(

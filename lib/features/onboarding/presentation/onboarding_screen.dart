@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:project_hp/features/profile/domain/entities/user_model.dart';
 import 'package:project_hp/features/profile/presentation/user_provider.dart';
-import 'package:project_hp/core/theme/app_theme.dart';
 import 'package:project_hp/core/presentation/widgets/glass.dart';
 
 class OnboardingScreen extends ConsumerStatefulWidget {
@@ -82,23 +81,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                   width: 58,
                   height: 58,
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(19),
-                    gradient: const LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [AppPalette.primary, AppPalette.pink],
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppPalette.primary.withValues(alpha: 0.3),
-                        blurRadius: 24,
-                        offset: const Offset(0, 10),
-                      ),
-                    ],
+                    borderRadius: BorderRadius.circular(16),
+                    color: theme.colorScheme.primary,
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.favorite_rounded,
-                    color: Colors.white,
+                    color: theme.colorScheme.onPrimary,
                     size: 30,
                   ),
                 ),

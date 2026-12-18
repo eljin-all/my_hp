@@ -126,24 +126,10 @@ class _CategoryCard extends StatelessWidget {
             width: 56,
             height: 56,
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(18),
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  color.withValues(alpha: 0.85),
-                  color.withValues(alpha: 0.55),
-                ],
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: color.withValues(alpha: 0.25),
-                  blurRadius: 18,
-                  offset: const Offset(0, 8),
-                ),
-              ],
+              borderRadius: BorderRadius.circular(16),
+              color: color.withValues(alpha: 0.12),
             ),
-            child: Icon(icon, color: Colors.white, size: 27),
+            child: Icon(icon, color: color, size: 27),
           ),
           const SizedBox(width: 15),
           Expanded(

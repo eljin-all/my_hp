@@ -78,7 +78,7 @@ class ProfileHeaderCard extends StatelessWidget {
                           label:
                               '${health?.currentHp ?? 0}/${health?.maxHp ?? 100} HP',
                           icon: Icons.favorite_rounded,
-                          color: AppPalette.pink,
+                          color: AppPalette.primary,
                         ),
                         GlassPill(
                           label: pluralRu(
@@ -103,7 +103,7 @@ class ProfileHeaderCard extends StatelessWidget {
                 child: ProfileStat(
                   value: '${health?.selectedDiseases.length ?? 0}',
                   label: 'Болезни',
-                  color: AppPalette.danger,
+                  color: AppPalette.primary,
                 ),
               ),
               Container(
@@ -115,7 +115,7 @@ class ProfileHeaderCard extends StatelessWidget {
                 child: ProfileStat(
                   value: '${health?.selectedTraumas.length ?? 0}',
                   label: 'Симптомы',
-                  color: AppPalette.amber,
+                  color: AppPalette.primary,
                 ),
               ),
               Container(
@@ -127,7 +127,7 @@ class ProfileHeaderCard extends StatelessWidget {
                 child: ProfileStat(
                   value: '${health?.selectedActivities.length ?? 0}',
                   label: 'Активности',
-                  color: AppPalette.mint,
+                  color: AppPalette.primary,
                 ),
               ),
             ],

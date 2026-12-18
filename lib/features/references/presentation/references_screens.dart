@@ -34,7 +34,7 @@ _SectionMeta _metaFor(ReferenceSection? section) {
         title: 'Продукты и вода',
         subtitle: 'Калории и БЖУ на 100 г, ориентир по воде',
         icon: Icons.restaurant_rounded,
-        color: AppPalette.mint,
+        color: AppPalette.primary,
         detailsLabel: 'Примечание',
         disclaimer:
             'Данные ориентировочные и зависят от продукта и способа '
@@ -45,7 +45,7 @@ _SectionMeta _metaFor(ReferenceSection? section) {
         title: 'Привычки',
         subtitle: 'Простые ежедневные привычки',
         icon: Icons.check_circle_outline_rounded,
-        color: AppPalette.amber,
+        color: AppPalette.primary,
         detailsLabel: 'Как внедрить',
         disclaimer:
             'Выбирайте то, что подходит именно вам, без давления и '
@@ -56,7 +56,7 @@ _SectionMeta _metaFor(ReferenceSection? section) {
         title: 'Кожа',
         subtitle: 'Частые состояния кожи',
         icon: Icons.spa_rounded,
-        color: AppPalette.pink,
+        color: AppPalette.primary,
         detailsLabel: 'На что обратить внимание',
         disclaimer:
             'Справочная информация не заменяет осмотр дерматолога. '
@@ -87,7 +87,7 @@ _SectionMeta _metaFor(ReferenceSection? section) {
         title: 'Вакцинации',
         subtitle: 'Основные прививки',
         icon: Icons.health_and_safety_rounded,
-        color: AppPalette.mint,
+        color: AppPalette.primary,
         detailsLabel: 'Когда и кому',
         disclaimer: 'План вакцинации индивидуален — уточняйте у врача.',
       );
@@ -96,7 +96,7 @@ _SectionMeta _metaFor(ReferenceSection? section) {
         title: 'Приёмы врача',
         subtitle: 'К каким специалистам и как часто',
         icon: Icons.local_hospital_rounded,
-        color: AppPalette.danger,
+        color: AppPalette.primary,
         detailsLabel: 'Как часто',
         disclaimer:
             'Частота осмотров зависит от возраста и факторов риска. '
@@ -466,7 +466,7 @@ class _FoodCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              GlassPill(label: item.category, color: AppPalette.mint),
+              GlassPill(label: item.category, color: AppPalette.primary),
             ],
           ),
           const SizedBox(height: 8),
@@ -476,15 +476,15 @@ class _FoodCard extends StatelessWidget {
             children: [
               _MacroChip(
                 label: '${_fmt(item.kcal)} ккал',
-                color: AppPalette.amber,
+                color: AppPalette.primary,
               ),
               _MacroChip(
                 label: 'Б ${_fmt(item.protein)} г',
-                color: AppPalette.mint,
+                color: AppPalette.primary,
               ),
               _MacroChip(
                 label: 'Ж ${_fmt(item.fat)} г',
-                color: AppPalette.pink,
+                color: AppPalette.primary,
               ),
               _MacroChip(
                 label: 'У ${_fmt(item.carbs)} г',

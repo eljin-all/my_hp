@@ -1,117 +1,22 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 
 import 'package:project_hp/core/theme/app_theme.dart';
 
-class AuroraBackground extends StatefulWidget {
+/// Спокойный однотонный фон: белый в светлой теме и почти чёрный в тёмной.
+/// Имя сохранено для совместимости со старыми вызовами.
+class AuroraBackground extends StatelessWidget {
   const AuroraBackground({super.key});
-
-  @override
-  State<AuroraBackground> createState() => _AuroraBackgroundState();
-}
-
-class _AuroraBackgroundState extends State<AuroraBackground>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 18),
-    )..repeat(reverse: true);
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final colors = isDark ? AppPalette.darkBackground : AppPalette.lightBackground;
-
-    return RepaintBoundary(
-      child: AnimatedBuilder(
-        animation: _controller,
-        builder: (context, _) {
-          final t = _controller.value;
-          return Stack(
-            fit: StackFit.expand,
-            children: [
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: colors,
-                  ),
-                ),
-              ),
-              _Blob(
-                alignment: Alignment(-1.25 + t * 0.45, -1.0 + t * 0.2),
-                color: AppPalette.primary.withValues(alpha: isDark ? 0.5 : 0.34),
-                size: 360,
-              ),
-              _Blob(
-                alignment: Alignment(1.1 - t * 0.35, -0.35 + t * 0.3),
-                color: AppPalette.pink.withValues(alpha: isDark ? 0.36 : 0.3),
-                size: 300,
-              ),
-              _Blob(
-                alignment: Alignment(-0.35 + t * 0.4, 1.15 - t * 0.2),
-                color: AppPalette.mint.withValues(alpha: isDark ? 0.28 : 0.26),
-                size: 320,
-              ),
-              if (!isDark)
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Colors.white.withValues(alpha: 0.05),
-                        Colors.white.withValues(alpha: 0.0),
-                      ],
-                    ),
-                  ),
-                ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _Blob extends StatelessWidget {
-  final Alignment alignment;
-  final Color color;
-  final double size;
-
-  const _Blob({
-    required this.alignment,
-    required this.color,
-    required this.size,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Align(
-      alignment: alignment,
-      child: ImageFiltered(
-        imageFilter: ImageFilter.blur(sigmaX: 70, sigmaY: 70),
-        child: Container(
-          width: size,
-          height: size,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: color,
-          ),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: colors,
         ),
       ),
     );
@@ -176,68 +81,39 @@ class GlassContainer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final base = tint ?? (isDark ? Colors.white : Colors.white);
-    final topOpacity = strong ? 0.26 : (isDark ? 0.11 : 0.5);
-    final bottomOpacity = strong ? 0.14 : (isDark ? 0.045 : 0.28);
-    final borderColor = isDark
-        ? Colors.white.withValues(alpha: strong ? 0.2 : 0.12)
-        : Colors.white.withValues(alpha: strong ? 0.9 : 0.72);
-
-    final content = ClipRRect(
-      borderRadius: borderRadius,
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: borderRadius,
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                base.withValues(alpha: topOpacity),
-                base.withValues(alpha: bottomOpacity),
-              ],
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final baseSurface = isDark
+        ? (strong ? const Color(0xFF1C1818) : AppPalette.darkSurface)
+        : AppPalette.lightSurface;
+    final background = tint == null
+        ? baseSurface
+        : Color.alphaBlend(
+            tint!.withValues(
+              alpha: isDark ? (strong ? 0.17 : 0.09) : (strong ? 0.075 : 0.045),
             ),
-            border: Border.all(color: borderColor, width: 1),
-            boxShadow: shadow
-                ? [
-                    BoxShadow(
-                      color: Colors.black.withValues(
-                        alpha: isDark ? 0.28 : 0.08,
-                      ),
-                      blurRadius: 30,
-                      offset: const Offset(0, 14),
-                    ),
-                  ]
-                : null,
-          ),
-          child: Stack(
-            children: [
-              Padding(padding: padding, child: child),
-              Positioned(
-                top: 1,
-                left: 20,
-                right: 20,
-                child: Container(
-                  height: 1,
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [
-                        Colors.white.withValues(alpha: 0),
-                        Colors.white.withValues(
-                          alpha: isDark ? 0.22 : 0.8,
-                        ),
-                        Colors.white.withValues(alpha: 0),
-                      ],
-                    ),
-                  ),
+            baseSurface,
+          );
+    final borderColor = theme.colorScheme.outlineVariant.withValues(
+          alpha: isDark ? 0.9 : 1,
+        );
+
+    final content = Container(
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: borderRadius,
+        border: Border.all(color: borderColor, width: 1),
+        boxShadow: shadow && !isDark
+            ? [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.05),
+                  blurRadius: 20,
+                  offset: const Offset(0, 8),
                 ),
-              ),
-            ],
-          ),
-        ),
+              ]
+            : null,
       ),
+      child: Padding(padding: padding, child: child),
     );
 
     final wrapped = margin == null
@@ -373,15 +249,23 @@ class GlassPill extends StatelessWidget {
     this.padding = const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
   });
 
+  Color _onAccent(ThemeData theme, Color accent) {
+    if (accent == theme.colorScheme.primary) return theme.colorScheme.onPrimary;
+    return ThemeData.estimateBrightnessForColor(accent) == Brightness.dark
+        ? Colors.white
+        : const Color(0xFF241515);
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final accent = color ?? theme.colorScheme.primary;
+    final foreground = _onAccent(theme, accent);
     final content = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         if (icon != null) ...[
-          Icon(icon, size: 14, color: filled ? Colors.white : accent),
+          Icon(icon, size: 14, color: filled ? foreground : accent),
           const SizedBox(width: 6),
         ],
         Text(
@@ -389,7 +273,7 @@ class GlassPill extends StatelessWidget {
           style: theme.textTheme.labelSmall?.copyWith(
             fontWeight: FontWeight.w700,
             color: filled
-                ? Colors.white
+                ? foreground
                 : theme.colorScheme.onSurface.withValues(alpha: 0.72),
           ),
         ),
@@ -402,13 +286,6 @@ class GlassPill extends StatelessWidget {
         decoration: BoxDecoration(
           color: accent,
           borderRadius: BorderRadius.circular(50),
-          boxShadow: [
-            BoxShadow(
-              color: accent.withValues(alpha: 0.28),
-              blurRadius: 16,
-              offset: const Offset(0, 6),
-            ),
-          ],
         ),
         child: content,
       );
@@ -442,10 +319,18 @@ class GlassButton extends StatelessWidget {
     this.color,
   });
 
+  Color _onAccent(ThemeData theme, Color accent) {
+    if (accent == theme.colorScheme.primary) return theme.colorScheme.onPrimary;
+    return ThemeData.estimateBrightnessForColor(accent) == Brightness.dark
+        ? Colors.white
+        : const Color(0xFF241515);
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final accent = color ?? theme.colorScheme.primary;
+    final foreground = _onAccent(theme, accent);
 
     if (secondary) {
       return GlassContainer(
@@ -483,21 +368,16 @@ class GlassButton extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(18),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            accent.withValues(alpha: 0.95),
-            Color.lerp(accent, AppPalette.pink, 0.35) ?? accent,
-          ],
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: accent.withValues(alpha: 0.3),
-            blurRadius: 22,
-            offset: const Offset(0, 10),
-          ),
-        ],
+        color: accent,
+        boxShadow: theme.brightness == Brightness.light
+            ? [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.08),
+                  blurRadius: 14,
+                  offset: const Offset(0, 6),
+                ),
+              ]
+            : null,
       ),
       child: Material(
         color: Colors.transparent,
@@ -512,21 +392,21 @@ class GlassButton extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (loading)
-                  const SizedBox(
+                  SizedBox(
                     width: 18,
                     height: 18,
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
-                      color: Colors.white,
+                      color: foreground,
                     ),
                   )
                 else if (icon != null)
-                  Icon(icon, size: 20, color: Colors.white),
+                  Icon(icon, size: 20, color: foreground),
                 if (loading || icon != null) const SizedBox(width: 9),
                 Text(
                   label,
                   style: theme.textTheme.labelLarge?.copyWith(
-                    color: Colors.white,
+                    color: foreground,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -556,25 +436,25 @@ class GlassChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final selectedForeground = theme.colorScheme.onPrimary;
     return GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 220),
+        duration: const Duration(milliseconds: 160),
         curve: Curves.easeOut,
         padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
         decoration: BoxDecoration(
           color: selected
               ? theme.colorScheme.primary
-              : Colors.white.withValues(
-                  alpha: theme.brightness == Brightness.dark ? 0.07 : 0.45,
-                ),
+              : (isDark
+                  ? AppPalette.darkSurfaceRaised
+                  : AppPalette.lightSurfaceRaised),
           borderRadius: BorderRadius.circular(50),
           border: Border.all(
             color: selected
                 ? Colors.transparent
-                : Colors.white.withValues(
-                    alpha: theme.brightness == Brightness.dark ? 0.1 : 0.65,
-                  ),
+                : theme.colorScheme.outlineVariant,
           ),
         ),
         child: Row(
@@ -584,7 +464,9 @@ class GlassChip extends StatelessWidget {
               Icon(
                 icon,
                 size: 14,
-                color: selected ? Colors.white : theme.colorScheme.onSurface,
+                color: selected
+                    ? selectedForeground
+                    : theme.colorScheme.onSurface,
               ),
               const SizedBox(width: 6),
             ],
@@ -592,7 +474,9 @@ class GlassChip extends StatelessWidget {
               label,
               style: theme.textTheme.labelMedium?.copyWith(
                 fontWeight: FontWeight.w600,
-                color: selected ? Colors.white : theme.colorScheme.onSurface,
+                color: selected
+                    ? selectedForeground
+                    : theme.colorScheme.onSurface,
               ),
             ),
           ],
