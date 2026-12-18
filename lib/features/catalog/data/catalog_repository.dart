@@ -2,6 +2,7 @@ import 'package:sqflite/sqflite.dart';
 
 import 'package:project_hp/features/catalog/data/catalog_database.dart';
 import 'package:project_hp/features/catalog/domain/entities/activity.dart';
+import 'package:project_hp/features/catalog/domain/entities/catalog_candidates.dart';
 import 'package:project_hp/features/catalog/domain/entities/disease.dart';
 import 'package:project_hp/features/catalog/domain/entities/trauma.dart';
 import 'package:project_hp/features/catalog/domain/services/catalog_matcher.dart';
@@ -142,11 +143,7 @@ class CatalogRepository {
         'diseases',
         where:
             "(code_lower = ? OR code_lower LIKE ? ESCAPE '\\') AND ${_genderClause()}",
-        whereArgs: [
-          codeLower,
-          '${_escapeLike(codeLower)}\\_%',
-          dbGender,
-        ],
+        whereArgs: [codeLower, '${_escapeLike(codeLower)}\\_%', dbGender],
         limit: 1,
       );
       if (rows.isNotEmpty) return Disease.fromDb(rows.first);

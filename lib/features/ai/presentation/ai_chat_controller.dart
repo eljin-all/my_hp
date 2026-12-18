@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:project_hp/core/di/providers.dart';
 import 'package:project_hp/features/ai/data/ai_chat_repository.dart';
 import 'package:project_hp/features/ai/domain/entities/ai_client.dart';
 import 'package:project_hp/features/ai/domain/entities/ai_context.dart';
@@ -90,6 +91,8 @@ final aiChatControllerProvider =
 class AiChatController extends AsyncNotifier<AiChatState> {
   AiCancellationToken? _activeToken;
   bool _sending = false;
+
+  DateTime _now() => ref.read(clockProvider).now();
 
   @override
   Future<AiChatState> build() async {
@@ -184,7 +187,7 @@ class AiChatController extends AsyncNotifier<AiChatState> {
         role: AiMessageRole.user,
         text: text,
         status: AiMessageStatus.sent,
-        createdAt: DateTime.now(),
+        createdAt: _now(),
       );
       await repo.addMessage(userMessage);
 
@@ -224,9 +227,7 @@ class AiChatController extends AsyncNotifier<AiChatState> {
             if (activeToken.isCancelled) return;
             final latest = state.valueOrNull;
             if (latest == null || !latest.loading) return;
-            state = AsyncValue.data(
-              latest.copyWith(streamingText: cumulative),
-            );
+            state = AsyncValue.data(latest.copyWith(streamingText: cumulative));
           },
         );
         activeToken.throwIfCancelled();
@@ -254,10 +255,7 @@ class AiChatController extends AsyncNotifier<AiChatState> {
             errorMessage: error.message,
           );
         } else {
-          await _finishError(
-            conversationId: convId,
-            message: error.message,
-          );
+          await _finishError(conversationId: convId, message: error.message);
         }
       } catch (error) {
         if (activeToken.isCancelled) {
@@ -289,7 +287,11 @@ class AiChatController extends AsyncNotifier<AiChatState> {
           await _finishError(conversationId: conversationId, message: message);
         } catch (_) {
           state = AsyncValue.data(
-            latest.copyWith(loading: false, streamingText: null, error: message),
+            latest.copyWith(
+              loading: false,
+              streamingText: null,
+              error: message,
+            ),
           );
         }
       } else if (latest != null) {
@@ -336,8 +338,9 @@ class AiChatController extends AsyncNotifier<AiChatState> {
   Future<void> startNewConversation() async {
     final current = state.valueOrNull;
     if (_sending || current?.loading == true) return;
-    final conversation =
-        await ref.read(aiChatRepositoryProvider).createConversation();
+    final conversation = await ref
+        .read(aiChatRepositoryProvider)
+        .createConversation();
     state = AsyncValue.data(
       AiChatState(
         conversationId: conversation.id,

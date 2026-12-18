@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:project_hp/core/di/providers.dart';
 import 'package:project_hp/core/presentation/widgets/glass.dart';
 import 'package:project_hp/core/theme/app_theme.dart';
 import 'package:project_hp/core/utils/dialogs.dart';
@@ -11,23 +13,22 @@ class MedicationEditResult {
   final bool deleted;
 
   const MedicationEditResult.save(MedicationCourse this.course)
-      : deleted = false;
+    : deleted = false;
 
-  const MedicationEditResult.delete()
-      : course = null,
-        deleted = true;
+  const MedicationEditResult.delete() : course = null, deleted = true;
 }
 
-class MedicationEditSheet extends StatefulWidget {
+class MedicationEditSheet extends ConsumerStatefulWidget {
   final MedicationCourse? initial;
 
   const MedicationEditSheet({super.key, this.initial});
 
   @override
-  State<MedicationEditSheet> createState() => _MedicationEditSheetState();
+  ConsumerState<MedicationEditSheet> createState() =>
+      _MedicationEditSheetState();
 }
 
-class _MedicationEditSheetState extends State<MedicationEditSheet> {
+class _MedicationEditSheetState extends ConsumerState<MedicationEditSheet> {
   late final TextEditingController _nameController;
   late final TextEditingController _dosageController;
   late final TextEditingController _notesController;
@@ -44,7 +45,7 @@ class _MedicationEditSheetState extends State<MedicationEditSheet> {
     _nameController = TextEditingController(text: initial?.name ?? '');
     _dosageController = TextEditingController(text: initial?.dosage ?? '');
     _notesController = TextEditingController(text: initial?.notes ?? '');
-    final today = MedicationSchedule.dateOnly(DateTime.now());
+    final today = MedicationSchedule.dateOnly(ref.read(clockProvider).now());
     _startDate = initial?.startDate ?? today;
     _endDate = initial?.endDate;
     _times = initial == null || initial.times.isEmpty
@@ -62,7 +63,7 @@ class _MedicationEditSheetState extends State<MedicationEditSheet> {
   }
 
   Future<void> _pickStartDate() async {
-    final now = DateTime.now();
+    final now = ref.read(clockProvider).now();
     final first = DateTime(now.year - 3);
     final last = DateTime(now.year + 3, 12, 31);
     var initial = _startDate;
@@ -134,8 +135,8 @@ class _MedicationEditSheetState extends State<MedicationEditSheet> {
     final minutes = picked.hour * 60 + picked.minute;
     setState(() {
       if (index != null && index >= 0 && index < _times.length) {
-        final duplicate = _times.any((t) => t == minutes) &&
-            _times[index] != minutes;
+        final duplicate =
+            _times.any((t) => t == minutes) && _times[index] != minutes;
         if (duplicate) {
           _error = 'Это время уже добавлено';
           return;
@@ -354,8 +355,9 @@ class _MedicationEditSheetState extends State<MedicationEditSheet> {
                         child: Icon(
                           Icons.close_rounded,
                           size: 15,
-                          color: theme.colorScheme.onSurface
-                              .withValues(alpha: 0.45),
+                          color: theme.colorScheme.onSurface.withValues(
+                            alpha: 0.45,
+                          ),
                         ),
                       ),
                     ),
@@ -398,8 +400,9 @@ class _MedicationEditSheetState extends State<MedicationEditSheet> {
                     Text(
                       'Локальные уведомления; тихие часы 23:00–07:00',
                       style: theme.textTheme.labelSmall?.copyWith(
-                        color: theme.colorScheme.onSurface
-                            .withValues(alpha: 0.55),
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.55,
+                        ),
                       ),
                     ),
                   ],

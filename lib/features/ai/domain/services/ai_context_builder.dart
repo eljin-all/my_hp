@@ -1,5 +1,5 @@
 import 'package:project_hp/features/ai/domain/entities/ai_context.dart';
-import 'package:project_hp/features/ai/domain/services/catalog_retriever.dart';
+import 'package:project_hp/features/catalog/domain/services/catalog_gateway.dart';
 import 'package:project_hp/features/diary/domain/entities/diary_entry.dart';
 import 'package:project_hp/features/hp/domain/entities/health_state.dart';
 import 'package:project_hp/features/medications/domain/entities/medication_course.dart';
@@ -10,7 +10,7 @@ import 'package:project_hp/features/medications/domain/entities/medication_cours
 class AiContextBuilder {
   AiContextBuilder(this._catalog);
 
-  final CatalogRetriever _catalog;
+  final CatalogGateway _catalog;
 
   Future<AiContext> build({
     required String text,

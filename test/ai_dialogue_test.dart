@@ -17,7 +17,7 @@ import 'package:project_hp/features/ai/domain/services/ai_context_builder.dart';
 import 'package:project_hp/features/ai/domain/services/ai_dialogue_history.dart';
 import 'package:project_hp/features/ai/domain/services/ai_prompt_builder.dart';
 import 'package:project_hp/features/ai/domain/services/ai_response_validator.dart';
-import 'package:project_hp/features/ai/domain/services/catalog_retriever.dart';
+import 'package:project_hp/features/catalog/domain/services/catalog_retriever.dart';
 import 'package:project_hp/features/ai/domain/use_cases/send_ai_message.dart';
 import 'package:project_hp/features/ai/presentation/ai_chat_controller.dart';
 import 'package:project_hp/features/ai/presentation/ai_providers.dart';

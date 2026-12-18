@@ -1,12 +1,15 @@
 import 'package:sqflite/sqflite.dart';
 
 import 'package:project_hp/core/database/app_database.dart';
+import 'package:project_hp/core/time/clock.dart';
 import 'package:project_hp/features/weekly_summary/domain/entities/weekly_summary.dart';
 
 class WeeklyPlanRepository {
-  WeeklyPlanRepository(this._database);
+  WeeklyPlanRepository(this._database, {Clock? clock})
+    : _clock = clock ?? const SystemClock();
 
   final AppDatabase _database;
+  final Clock _clock;
 
   Future<Database> get _db => _database.database;
 
@@ -60,8 +63,7 @@ class WeeklyPlanRepository {
           'icon_key': item.iconKey,
           'target_days': item.targetDays.clamp(1, 7).toInt(),
           'done_mask': doneMask.clamp(0, 127).toInt(),
-          'created_at':
-              (item.createdAt ?? DateTime.now()).toIso8601String(),
+          'created_at': (item.createdAt ?? _clock.now()).toIso8601String(),
         });
       }
     });

@@ -119,7 +119,8 @@ class MedicationSchedule {
     required DateTime now,
   }) {
     final id = course.id;
-    if (id == null || course.times.isEmpty) {
+    final times = course.sortedTimes;
+    if (id == null || times.isEmpty) {
       return const CourseAdherence(dueCount: 0, takenCount: 0);
     }
     final today = _dateOnly(now);
@@ -129,29 +130,37 @@ class MedicationSchedule {
     if (lastDay.isBefore(start)) {
       return const CourseAdherence(dueCount: 0, takenCount: 0);
     }
-    final intakeKeys = {
-      for (final intake in intakes)
-        if (intake.medicationId == id)
-          '${MedicationIntake.formatDateKey(intake.date)}:${intake.minutes}',
-    };
-    final nowMinutes = now.hour * 60 + now.minute;
-    var due = 0;
-    var taken = 0;
-    var day = start;
-    while (!day.isAfter(lastDay)) {
-      final isToday =
-          day.year == today.year && day.month == today.month && day.day == today.day;
-      final keyDate = MedicationIntake.formatDateKey(day);
-      for (final minutes in course.sortedTimes) {
-        final intakeKey = '$keyDate:$minutes';
-        final isTaken = intakeKeys.contains(intakeKey);
-        if (isToday && minutes > nowMinutes && !isTaken) continue;
-        due++;
-        if (isTaken) taken++;
-      }
-      day = DateTime(day.year, day.month, day.day + 1);
+
+    // Количество дней считаем арифметикой по UTC-датам, без цикла по дням.
+    final days =
+        DateTime.utc(
+          lastDay.year,
+          lastDay.month,
+          lastDay.day,
+        ).difference(DateTime.utc(start.year, start.month, start.day)).inDays +
+        1;
+    final scheduleTimes = times.toSet();
+    final takenKeys = <String>{};
+    for (final intake in intakes) {
+      if (intake.medicationId != id) continue;
+      final day = _dateOnly(intake.date);
+      if (day.isBefore(start) || day.isAfter(lastDay)) continue;
+      if (!scheduleTimes.contains(intake.minutes)) continue;
+      takenKeys.add('${MedicationIntake.formatDateKey(day)}:${intake.minutes}');
     }
-    return CourseAdherence(dueCount: due, takenCount: taken);
+
+    final nowMinutes = now.hour * 60 + now.minute;
+    final todayKey = MedicationIntake.formatDateKey(today);
+    var due = days * times.length;
+    for (final minutes in times) {
+      if (minutes > nowMinutes && !takenKeys.contains('$todayKey:$minutes')) {
+        due--;
+      }
+    }
+    return CourseAdherence(
+      dueCount: due < 0 ? 0 : due,
+      takenCount: takenKeys.length,
+    );
   }
 
   /// Последние отметки о приёме, сначала новые.
@@ -159,7 +168,8 @@ class MedicationSchedule {
     List<MedicationIntake> intakes, {
     int limit = 30,
   }) {
-    final list = [...intakes]..sort((a, b) {
+    final list = [...intakes]
+      ..sort((a, b) {
         final byDate = b.date.compareTo(a.date);
         if (byDate != 0) return byDate;
         final byMinutes = b.minutes.compareTo(a.minutes);
@@ -167,5 +177,39 @@ class MedicationSchedule {
         return b.takenAt.compareTo(a.takenAt);
       });
     return list.take(limit).toList();
+  }
+
+  /// Активные курсы первыми, затем запланированные, затем завершённые.
+  static List<MedicationCourse> sortCourses(
+    List<MedicationCourse> courses,
+    DateTime now,
+  ) {
+    int rank(MedicationCourse course) {
+      if (course.isFinishedOn(now)) return 2;
+      if (course.isPlannedOn(now)) return 1;
+      return 0;
+    }
+
+    final list = [...courses]
+      ..sort((a, b) {
+        final byRank = rank(a).compareTo(rank(b));
+        if (byRank != 0) return byRank;
+        if (rank(a) == 0) {
+          final aTime = a.times.isEmpty ? 1440 : a.sortedTimes.first;
+          final bTime = b.times.isEmpty ? 1440 : b.sortedTimes.first;
+          final byTime = aTime.compareTo(bTime);
+          if (byTime != 0) return byTime;
+        }
+        if (rank(a) == 2) {
+          final aEnd = a.endDate ?? DateTime(0);
+          final bEnd = b.endDate ?? DateTime(0);
+          final byEnd = bEnd.compareTo(aEnd);
+          if (byEnd != 0) return byEnd;
+        }
+        final byStart = a.startDate.compareTo(b.startDate);
+        if (byStart != 0) return byStart;
+        return (a.id ?? 0).compareTo(b.id ?? 0);
+      });
+    return list;
   }
 }

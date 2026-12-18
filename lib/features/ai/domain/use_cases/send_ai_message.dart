@@ -5,6 +5,7 @@ import 'package:project_hp/features/ai/domain/services/ai_clarifying_heuristics.
 import 'package:project_hp/features/ai/domain/services/ai_context_builder.dart';
 import 'package:project_hp/features/ai/domain/services/ai_prompt_builder.dart';
 import 'package:project_hp/features/ai/domain/services/ai_response_validator.dart';
+import 'package:project_hp/features/catalog/domain/entities/catalog_candidates.dart';
 import 'package:project_hp/features/catalog/domain/services/catalog_matcher.dart';
 import 'package:project_hp/features/diary/domain/entities/diary_entry.dart';
 import 'package:project_hp/features/hp/domain/entities/health_state.dart';
@@ -17,9 +18,9 @@ class SendAiMessage {
     required AiContextBuilder contextBuilder,
     required AiResponseValidator validator,
     required AiPromptBuilder prompts,
-  })  : _contextBuilder = contextBuilder,
-        _validator = validator,
-        _prompts = prompts;
+  }) : _contextBuilder = contextBuilder,
+       _validator = validator,
+       _prompts = prompts;
 
   final AiContextBuilder _contextBuilder;
   final AiResponseValidator _validator;
@@ -88,7 +89,7 @@ class SendAiMessage {
       diseases: candidates.diseases,
       traumas: candidates.traumas,
       activities: candidates.activities,
-    );
+    ).map(_toAiSuggestion).toList();
     final marks = _localMedicationMarks(context);
     final question = AiClarifyingHeuristics.questionFor(
       text: context.userText,
@@ -100,7 +101,7 @@ class SendAiMessage {
         reply: mode == AiResponseMode.recordsOnly
             ? 'В справочнике пока ничего не нашлось.'
             : 'Пока не нашёл подходящих записей в справочнике. '
-                'Попробуй описать подробнее или добавь запись вручную.',
+                  'Попробуй описать подробнее или добавь запись вручную.',
         isLocal: true,
         promptVersion: AiPromptBuilder.version,
       );
@@ -111,20 +112,20 @@ class SendAiMessage {
     } else if (!hasRecords) {
       reply = mode == AiResponseMode.detailed
           ? 'AI сейчас недоступен. Чтобы точнее подобрать записи из '
-              'справочника, уточните, пожалуйста, детали.'
+                'справочника, уточните, пожалуйста, детали.'
           : 'Уточню пару деталей, чтобы подобрать записи.';
     } else if (suggestions.isEmpty) {
       reply = mode == AiResponseMode.detailed
           ? 'AI сейчас недоступен, но можно отметить приём лекарства из '
-              'вашего активного курса. Это не назначение лечения.'
+                'вашего активного курса. Это не назначение лечения.'
           : 'AI сейчас недоступен, но можно отметить приём лекарства из вашего курса.';
     } else {
       reply = mode == AiResponseMode.detailed
           ? 'AI сейчас недоступен, но локальный поиск по справочнику нашёл '
-              'подходящие записи. Проверьте и добавьте только то, что подходит; '
-              'это не диагноз.'
+                'подходящие записи. Проверьте и добавьте только то, что подходит; '
+                'это не диагноз.'
           : 'AI сейчас недоступен, но по справочнику нашлось вот это. '
-              'Проверь и добавь только то, что подходит.';
+                'Проверь и добавь только то, что подходит.';
     }
     return AiResult(
       reply: reply,
@@ -133,6 +134,23 @@ class SendAiMessage {
       clarifyingQuestion: question ?? '',
       isLocal: true,
       promptVersion: AiPromptBuilder.version,
+    );
+  }
+
+  static AiSuggestion _toAiSuggestion(CatalogLocalSuggestion source) {
+    return AiSuggestion(
+      type: switch (source.type) {
+        CatalogLocalSuggestionType.activity => AiSuggestionType.activity,
+        CatalogLocalSuggestionType.trauma => AiSuggestionType.trauma,
+        CatalogLocalSuggestionType.disease => AiSuggestionType.disease,
+      },
+      id: source.id,
+      name: source.name,
+      param: source.param,
+      confidence: source.confidence,
+      reason: source.reason,
+      isLocal: true,
+      hpEffect: source.hpEffect,
     );
   }
 

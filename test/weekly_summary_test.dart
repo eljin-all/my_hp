@@ -11,6 +11,8 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:project_hp/core/backup/backup_cipher.dart';
 import 'package:project_hp/core/backup/backup_service.dart';
 import 'package:project_hp/core/database/app_database.dart';
+import 'package:project_hp/core/di/providers.dart';
+import 'package:project_hp/core/time/clock.dart';
 import 'package:project_hp/features/ai/domain/entities/ai_client.dart';
 import 'package:project_hp/features/ai/domain/entities/ai_exception.dart';
 import 'package:project_hp/features/catalog/domain/entities/activity.dart';
@@ -127,8 +129,9 @@ void main() {
       () {
     final input = buildInput();
     expect(input.hasAnyData, isTrue);
-    expect(input.from, DateTime(2026, 12, 12));
-    expect(input.to, DateTime(2026, 12, 18));
+    // Календарная неделя пн–вс, а не скользящие 7 дней.
+    expect(input.from, DateTime(2026, 12, 14));
+    expect(input.to, DateTime(2026, 12, 20));
     expect(input.diaryCount, 3);
     expect(input.hpRecordsCount, 2);
     expect(input.hpChange, 10);
@@ -243,7 +246,7 @@ void main() {
     final user = request.messages[1].content;
     expect(system, contains(WeeklySummaryPromptBuilder.version));
     expect(system, contains('не назначай лечение'));
-    expect(user, contains('Неделя: 12.12.2026 — 18.12.2026'));
+    expect(user, contains('Неделя: 14.12.2026 — 20.12.2026'));
     expect(user, contains('Бег: +'));
     expect(user, contains('изменение к прошлой неделе'));
   });
@@ -261,23 +264,45 @@ void main() {
 
   test('WeeklyPlanRepository и провайдер: план по умолчанию, отметки и замена',
       () async {
-    final container = ProviderContainer();
+    final clock = FixedClock(DateTime(2026, 12, 18, 12));
+    final container = ProviderContainer(
+      overrides: [clockProvider.overrideWithValue(clock)],
+    );
     addTearDown(container.dispose);
-    final sub = container.listen(weeklyPlanProvider, (_, __) {});
+    final week = nextWeekStartOf(clock.now());
+    final provider = weeklyPlanProvider(week);
+    final sub = container.listen(provider, (_, __) {});
     addTearDown(sub.close);
-    var items = await container.read(weeklyPlanProvider.future);
-    final week = nextWeekStartOf(DateTime.now());
+    var items = await container.read(provider.future);
     expect(items, hasLength(3));
     expect(items.every((item) => item.weekStart == week), isTrue);
 
-    final notifier = container.read(weeklyPlanProvider.notifier);
+    final notifier = container.read(provider.notifier);
     final first = items.first;
     await notifier.toggleDay(first.id!, 0);
     await notifier.toggleDay(first.id!, 6);
-    items = container.read(weeklyPlanProvider).valueOrNull!;
+    items = container.read(provider).valueOrNull!;
     expect(items.first.doneOn(0), isTrue);
     expect(items.first.doneOn(6), isTrue);
     expect(items.first.doneCount, 2);
+
+    // Даже если часы перешли на следующую неделю, уже открытый провайдер
+    // продолжает писать в ту же неделю, для которой загружено состояние.
+    clock.set(DateTime(2026, 12, 21, 0, 5));
+    await notifier.toggleDay(first.id!, 2);
+    items = container.read(provider).valueOrNull!;
+    expect(items.first.doneOn(2), isTrue);
+    expect(
+      (await WeeklyPlanRepository(AppDatabase.instance).getItemsForWeek(week))
+          .first
+          .doneCount,
+      3,
+    );
+    final nextProvider = weeklyPlanProvider(nextWeekStartOf(clock.now()));
+    final nextSub = container.listen(nextProvider, (_, __) {});
+    addTearDown(nextSub.close);
+    final nextItems = await container.read(nextProvider.future);
+    expect(nextItems.first.weekStart, DateTime(2026, 12, 28));
 
     await notifier.saveSuggestions(const [
       WeeklyPlanSuggestion(
@@ -296,11 +321,11 @@ void main() {
         targetDays: 2,
       ),
     ]);
-    items = container.read(weeklyPlanProvider).valueOrNull!;
+    items = container.read(provider).valueOrNull!;
     expect(items, hasLength(3));
     // Отметки сохранились для пункта с тем же названием.
     expect(items.first.title, 'Спать 7–8 часов');
-    expect(items.first.doneCount, 2);
+    expect(items.first.doneCount, 3);
     expect(items.any((item) => item.title == 'Новый пункт'), isTrue);
 
     final repo = WeeklyPlanRepository(AppDatabase.instance);
@@ -332,6 +357,12 @@ void main() {
     ]);
     final service = BackupService(db);
     final bytes = await service.exportBytes('strong-pass');
+    final snapshot = await BackupCipher().decryptJson(
+      utf8.decode(bytes),
+      'strong-pass',
+    );
+    expect(snapshot['version'], BackupService.snapshotVersion);
+    expect(snapshot['schema_version'], BackupService.snapshotSchemaVersion);
     await repo.replacePlan(week, const []);
     expect(await repo.getItemsForWeek(week), isEmpty);
 

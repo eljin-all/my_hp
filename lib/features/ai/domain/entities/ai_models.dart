@@ -1,4 +1,4 @@
-import 'package:project_hp/features/ai/domain/entities/ai_context.dart';
+import 'package:project_hp/core/utils/time_format.dart';
 
 enum AiSuggestionType { activity, trauma, disease }
 
@@ -123,7 +123,7 @@ class AiMedicationMark {
   String get key => 'med:$courseId:${minutes ?? -1}';
 
   String? get timeLabel =>
-      minutes == null ? null : AiMedicationCourse.timeLabel(minutes!);
+      minutes == null ? null : formatMinutesOfDay(minutes!);
 
   Map<String, dynamic> toJson() => {
         'courseId': courseId,

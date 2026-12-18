@@ -1,34 +1,40 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:project_hp/core/di/providers.dart';
+import 'package:project_hp/core/notifications/notification_sync_service.dart';
 import 'package:project_hp/features/medications/data/medication_repository.dart';
 import 'package:project_hp/features/medications/domain/entities/medication_course.dart';
 import 'package:project_hp/features/medications/domain/entities/medication_intake.dart';
+import 'package:project_hp/features/medications/domain/entities/medication_summary.dart';
 import 'package:project_hp/features/medications/domain/services/medication_schedule.dart';
 import 'package:project_hp/features/reminders/presentation/reminders_provider.dart';
 
 final medicationRepositoryProvider = Provider<MedicationRepository>((ref) {
-  return MedicationRepository(ref.watch(appDatabaseProvider));
+  return MedicationRepository(
+    ref.watch(appDatabaseProvider),
+    clock: ref.watch(clockProvider),
+  );
 });
 
-class MedicationSaveOutcome {
-  final MedicationCourse course;
-  final bool permissionGranted;
-
-  const MedicationSaveOutcome({
-    required this.course,
-    required this.permissionGranted,
-  });
-}
+/// Лёгкая сводка для профиля: не загружает курсы и отметки целиком.
+final medicationSummaryProvider = FutureProvider<MedicationSummary>((
+  ref,
+) async {
+  final repo = ref.watch(medicationRepositoryProvider);
+  final now = ref.watch(clockProvider).now();
+  return repo.getSummary(now);
+});
 
 class MedicationsState {
   final List<MedicationCourse> courses;
   final List<MedicationIntake> intakes;
+  final List<MedicationIntake> recentIntakes;
   final bool quietHours;
 
   const MedicationsState({
     this.courses = const [],
     this.intakes = const [],
+    this.recentIntakes = const [],
     this.quietHours = true,
   });
 
@@ -53,11 +59,12 @@ class MedicationsState {
 
 final medicationsProvider =
     AsyncNotifierProvider<MedicationsNotifier, MedicationsState>(
-  MedicationsNotifier.new,
-);
+      MedicationsNotifier.new,
+    );
 
 class MedicationsNotifier extends AsyncNotifier<MedicationsState> {
-  static bool isQuietTime(int minutes) => minutes >= 23 * 60 || minutes < 7 * 60;
+  static bool isQuietTime(int minutes) =>
+      NotificationSyncService.isQuietTime(minutes);
 
   @override
   Future<MedicationsState> build() async {
@@ -65,43 +72,32 @@ class MedicationsNotifier extends AsyncNotifier<MedicationsState> {
     final settings = ref.read(settingsRepositoryProvider);
     final courses = await repo.getCourses();
     final intakes = await repo.getIntakes();
+    final recentIntakes = await repo.getRecentIntakes();
     final quietRaw = await settings.getString(
       RemindersNotifier.quietHoursSettingKey,
     );
-    final quietHours = quietRaw != '0';
-    await _syncReminders(courses, quietHours);
     return MedicationsState(
       courses: courses,
       intakes: intakes,
-      quietHours: quietHours,
+      recentIntakes: recentIntakes,
+      quietHours: quietRaw != '0',
     );
   }
 
-  Future<MedicationSaveOutcome> save(MedicationCourse course) async {
-    var toSave = course;
-    var permissionGranted = true;
-    if (toSave.remind) {
-      permissionGranted =
-          await ref.read(reminderSchedulerProvider).requestPermission();
-      if (!permissionGranted) {
-        toSave = toSave.copyWith(remind: false);
-      }
-    }
-    final saved =
-        await ref.read(medicationRepositoryProvider).saveCourse(toSave);
-    await _reload(syncReminders: true);
-    return MedicationSaveOutcome(
-      course: saved,
-      permissionGranted: permissionGranted,
-    );
+  /// Сохраняет курс без побочных эффектов планировщика уведомлений.
+  Future<MedicationCourse> save(MedicationCourse course) async {
+    final saved = await ref
+        .read(medicationRepositoryProvider)
+        .saveCourse(course);
+    await _reload();
+    ref.invalidate(medicationSummaryProvider);
+    return saved;
   }
 
   Future<void> delete(int id) async {
     await ref.read(medicationRepositoryProvider).deleteCourse(id);
-    try {
-      await ref.read(reminderSchedulerProvider).cancelMedicationReminder(id);
-    } catch (_) {}
-    await _reload(syncReminders: false);
+    await _reload();
+    ref.invalidate(medicationSummaryProvider);
   }
 
   Future<void> toggleIntake({
@@ -110,64 +106,30 @@ class MedicationsNotifier extends AsyncNotifier<MedicationsState> {
     required int minutes,
     required bool taken,
   }) async {
-    await ref.read(medicationRepositoryProvider).setIntakeTaken(
+    await ref
+        .read(medicationRepositoryProvider)
+        .setIntakeTaken(
           medicationId: medicationId,
           date: date,
           minutes: minutes,
           taken: taken,
         );
-    await _reload(syncReminders: false);
+    await _reload();
   }
 
-  Future<void> _reload({required bool syncReminders}) async {
+  Future<void> _reload() async {
     final repo = ref.read(medicationRepositoryProvider);
     final courses = await repo.getCourses();
     final intakes = await repo.getIntakes();
+    final recentIntakes = await repo.getRecentIntakes();
     final quietHours = state.valueOrNull?.quietHours ?? true;
-    if (syncReminders) {
-      await _syncReminders(courses, quietHours);
-    }
     state = AsyncValue.data(
       MedicationsState(
         courses: courses,
         intakes: intakes,
+        recentIntakes: recentIntakes,
         quietHours: quietHours,
       ),
     );
-  }
-
-  Future<void> _syncReminders(
-    List<MedicationCourse> courses,
-    bool quietHours,
-  ) async {
-    final scheduler = ref.read(reminderSchedulerProvider);
-    final now = DateTime.now();
-    for (final course in courses) {
-      final id = course.id;
-      if (id == null) continue;
-      try {
-        await scheduler.cancelMedicationReminder(id);
-      } catch (_) {}
-      if (!course.remind || !course.isActiveOn(now)) continue;
-      final times = course.sortedTimes;
-      for (var i = 0; i < times.length; i++) {
-        final minutes = times[i];
-        if (quietHours && isQuietTime(minutes)) continue;
-        final dosage = course.dosage.trim();
-        final body =
-            'Принять: ${course.name}${dosage.isEmpty ? '' : ' · $dosage'}';
-        try {
-          await scheduler.scheduleMedicationReminder(
-            medicationId: id,
-            slotIndex: i,
-            title: 'My HP · лекарства',
-            body: body,
-            minutes: minutes,
-          );
-        } catch (_) {
-          // Планировщик недоступен — курс всё равно сохранён.
-        }
-      }
-    }
   }
 }

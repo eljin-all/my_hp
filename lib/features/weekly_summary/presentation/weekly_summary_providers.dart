@@ -7,13 +7,17 @@ import 'package:project_hp/features/weekly_summary/domain/services/weekly_summar
 import 'package:project_hp/features/weekly_summary/domain/use_cases/generate_weekly_summary.dart';
 
 final weeklyPlanRepositoryProvider = Provider<WeeklyPlanRepository>((ref) {
-  return WeeklyPlanRepository(ref.watch(appDatabaseProvider));
+  return WeeklyPlanRepository(
+    ref.watch(appDatabaseProvider),
+    clock: ref.watch(clockProvider),
+  );
 });
 
-final weeklySummaryPromptBuilderProvider =
-    Provider<WeeklySummaryPromptBuilder>((ref) {
-  return WeeklySummaryPromptBuilder();
-});
+final weeklySummaryPromptBuilderProvider = Provider<WeeklySummaryPromptBuilder>(
+  (ref) {
+    return WeeklySummaryPromptBuilder();
+  },
+);
 
 final generateWeeklySummaryProvider = Provider<GenerateWeeklySummary>((ref) {
   return GenerateWeeklySummary(
@@ -22,21 +26,28 @@ final generateWeeklySummaryProvider = Provider<GenerateWeeklySummary>((ref) {
 });
 
 final weeklyPlanProvider =
-    AsyncNotifierProvider<WeeklyPlanNotifier, List<WeeklyPlanItem>>(
-  WeeklyPlanNotifier.new,
-);
+    AsyncNotifierProvider.family<
+      WeeklyPlanNotifier,
+      List<WeeklyPlanItem>,
+      DateTime
+    >(WeeklyPlanNotifier.new);
 
-class WeeklyPlanNotifier extends AsyncNotifier<List<WeeklyPlanItem>> {
-  DateTime get _weekStart => nextWeekStartOf(DateTime.now());
+class WeeklyPlanNotifier
+    extends FamilyAsyncNotifier<List<WeeklyPlanItem>, DateTime> {
+  DateTime? _boundWeek;
+
+  DateTime get _weekStart =>
+      _boundWeek ?? weekStartOf(ref.read(clockProvider).now());
 
   @override
-  Future<List<WeeklyPlanItem>> build() async {
+  Future<List<WeeklyPlanItem>> build(DateTime week) async {
     final repo = ref.read(weeklyPlanRepositoryProvider);
-    final week = _weekStart;
-    var items = await repo.getItemsForWeek(week);
+    final normalized = weekStartOf(week);
+    _boundWeek = normalized;
+    var items = await repo.getItemsForWeek(normalized);
     if (items.isEmpty) {
-      await repo.replacePlan(week, _defaultItems(week));
-      items = await repo.getItemsForWeek(week);
+      await repo.replacePlan(normalized, _defaultItems(normalized));
+      items = await repo.getItemsForWeek(normalized);
     }
     return items;
   }
@@ -44,18 +55,15 @@ class WeeklyPlanNotifier extends AsyncNotifier<List<WeeklyPlanItem>> {
   Future<void> saveSuggestions(List<WeeklyPlanSuggestion> suggestions) async {
     final repo = ref.read(weeklyPlanRepositoryProvider);
     final week = _weekStart;
-    await repo.replacePlan(
-      week,
-      [
-        for (final suggestion in suggestions)
-          WeeklyPlanItem(
-            weekStart: week,
-            title: suggestion.title,
-            iconKey: suggestion.iconKey,
-            targetDays: suggestion.targetDays,
-          ),
-      ],
-    );
+    await repo.replacePlan(week, [
+      for (final suggestion in suggestions)
+        WeeklyPlanItem(
+          weekStart: week,
+          title: suggestion.title,
+          iconKey: suggestion.iconKey,
+          targetDays: suggestion.targetDays,
+        ),
+    ]);
     state = AsyncValue.data(await repo.getItemsForWeek(week));
   }
 

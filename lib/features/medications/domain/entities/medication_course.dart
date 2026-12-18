@@ -1,3 +1,4 @@
+import 'package:project_hp/core/utils/time_format.dart';
 import 'package:project_hp/features/medications/domain/entities/medication_intake.dart';
 
 class MedicationCourse {
@@ -50,9 +51,11 @@ class MedicationCourse {
     if (end == null) return null;
     final start = dateOnly(startDate);
     final finish = dateOnly(end);
-    final diff = DateTime.utc(finish.year, finish.month, finish.day)
-        .difference(DateTime.utc(start.year, start.month, start.day))
-        .inDays;
+    final diff = DateTime.utc(
+      finish.year,
+      finish.month,
+      finish.day,
+    ).difference(DateTime.utc(start.year, start.month, start.day)).inDays;
     return diff + 1;
   }
 
@@ -72,8 +75,7 @@ class MedicationCourse {
     return end != null && dateOnly(day).isAfter(dateOnly(end));
   }
 
-  bool isPlannedOn(DateTime day) =>
-      dateOnly(day).isBefore(dateOnly(startDate));
+  bool isPlannedOn(DateTime day) => dateOnly(day).isBefore(dateOnly(startDate));
 
   String statusLabel(DateTime now) {
     if (isFinishedOn(now)) return 'Завершён';
@@ -114,13 +116,7 @@ class MedicationCourse {
 }
 
 class MedicationScheduleFormat {
-  static String timeLabel(int minutes) {
-    final clamped = minutes.clamp(0, 1439);
-    final hour = clamped ~/ 60;
-    final minute = clamped % 60;
-    return '${hour.toString().padLeft(2, '0')}:'
-        '${minute.toString().padLeft(2, '0')}';
-  }
+  static String timeLabel(int minutes) => formatMinutesOfDay(minutes);
 
   static String dateKey(DateTime date) => MedicationIntake.formatDateKey(date);
 

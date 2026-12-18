@@ -1,7 +1,7 @@
 import 'package:project_hp/features/ai/domain/entities/ai_client.dart';
 import 'package:project_hp/features/ai/domain/entities/ai_exception.dart';
-import 'package:project_hp/features/ai/domain/services/catalog_retriever.dart';
 import 'package:project_hp/features/catalog/domain/entities/disease.dart';
+import 'package:project_hp/features/catalog/domain/services/catalog_gateway.dart';
 import 'package:project_hp/features/diagnosis_scan/domain/entities/diagnosis_analysis.dart';
 import 'package:project_hp/features/diagnosis_scan/domain/services/diagnosis_catalog_resolver.dart';
 import 'package:project_hp/features/diagnosis_scan/domain/services/diagnosis_prompt_builder.dart';
@@ -14,12 +14,12 @@ import 'package:project_hp/features/diagnosis_scan/domain/services/icd_code_pars
 /// При недоступном AI всегда остаётся локальный результат.
 class AnalyzeDiagnosisText {
   AnalyzeDiagnosisText({
-    required CatalogRetriever catalog,
+    required CatalogGateway catalog,
     required DiagnosisPromptBuilder prompts,
     DiagnosisResponseValidator? validator,
-  })  : _prompts = prompts,
-        _resolver = DiagnosisCatalogResolver(catalog),
-        _validator = validator ?? DiagnosisResponseValidator(catalog);
+  }) : _prompts = prompts,
+       _resolver = DiagnosisCatalogResolver(catalog),
+       _validator = validator ?? DiagnosisResponseValidator(catalog);
 
   final DiagnosisPromptBuilder _prompts;
   final DiagnosisCatalogResolver _resolver;
@@ -177,10 +177,7 @@ class AnalyzeDiagnosisText {
         // склеенному названию.
         for (final index in hitIndexes) {
           final candidate = resolvedCandidates[index];
-          _mergeMatch(
-            byId,
-            _codeMatch(candidate.hit, candidate.disease),
-          );
+          _mergeMatch(byId, _codeMatch(candidate.hit, candidate.disease));
           coveredCandidateIndexes.add(index);
         }
         continue;
@@ -300,10 +297,7 @@ class AnalyzeDiagnosisText {
     for (var i = 0; i < resolvedCandidates.length; i++) {
       if (coveredCandidateIndexes.contains(i)) continue;
       final candidate = resolvedCandidates[i];
-      _mergeMatch(
-        byId,
-        _codeMatch(candidate.hit, candidate.disease),
-      );
+      _mergeMatch(byId, _codeMatch(candidate.hit, candidate.disease));
     }
 
     for (final code in unmatchedCodes) {
@@ -377,7 +371,9 @@ class AnalyzeDiagnosisText {
         confidence: match.confidence > existing.confidence
             ? match.confidence
             : existing.confidence,
-        evidence: match.evidence.isNotEmpty ? match.evidence : existing.evidence,
+        evidence: match.evidence.isNotEmpty
+            ? match.evidence
+            : existing.evidence,
         reason: match.reason.isNotEmpty ? match.reason : existing.reason,
         questionable: existing.questionable || match.questionable,
         fromAi: existing.fromAi || match.fromAi,
@@ -408,7 +404,8 @@ class AnalyzeDiagnosisText {
   }
 
   static List<DiagnosisMatch> _capAndSort(List<DiagnosisMatch> matches) {
-    final list = [...matches]..sort((a, b) {
+    final list = [...matches]
+      ..sort((a, b) {
         if (a.questionable != b.questionable) return a.questionable ? 1 : -1;
         final byConfidence = b.confidence.compareTo(a.confidence);
         if (byConfidence != 0) return byConfidence;

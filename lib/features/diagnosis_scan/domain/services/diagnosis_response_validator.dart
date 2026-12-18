@@ -1,7 +1,5 @@
-import 'dart:convert';
-
-import 'package:project_hp/features/ai/domain/entities/ai_exception.dart';
-import 'package:project_hp/features/ai/domain/services/catalog_retriever.dart';
+import 'package:project_hp/features/ai/domain/services/ai_json_extractor.dart';
+import 'package:project_hp/features/catalog/domain/services/catalog_gateway.dart';
 import 'package:project_hp/features/diagnosis_scan/domain/entities/diagnosis_analysis.dart';
 import 'package:project_hp/features/diagnosis_scan/domain/services/diagnosis_catalog_resolver.dart';
 import 'package:project_hp/features/diagnosis_scan/domain/services/icd_code_parser.dart';
@@ -10,18 +8,15 @@ class DiagnosisAiValidation {
   final List<DiagnosisMatch> matches;
   final List<String> unmatched;
 
-  const DiagnosisAiValidation({
-    required this.matches,
-    required this.unmatched,
-  });
+  const DiagnosisAiValidation({required this.matches, required this.unmatched});
 }
 
 /// Разбирает и строго валидирует ответ AI: оставляет только записи,
 /// которые реально находятся в `catalog.db` с учётом пола, и отбрасывает
 /// классы МКБ-10, не являющиеся болезнями (R, S–T, V–Y, Z).
 class DiagnosisResponseValidator {
-  DiagnosisResponseValidator(CatalogRetriever catalog)
-      : _resolver = DiagnosisCatalogResolver(catalog);
+  DiagnosisResponseValidator(CatalogGateway catalog)
+    : _resolver = DiagnosisCatalogResolver(catalog);
 
   final DiagnosisCatalogResolver _resolver;
 
@@ -67,7 +62,9 @@ class DiagnosisResponseValidator {
             : null;
         if (disease == null) {
           addUnmatched(
-            name.isNotEmpty && code.isNotEmpty ? '$name ($code)' : (name.isNotEmpty ? name : code),
+            name.isNotEmpty && code.isNotEmpty
+                ? '$name ($code)'
+                : (name.isNotEmpty ? name : code),
           );
           continue;
         }
@@ -113,36 +110,10 @@ class DiagnosisResponseValidator {
     return DiagnosisAiValidation(matches: matches, unmatched: unmatched);
   }
 
-  static Map<String, dynamic> extractJson(String content) {
-    var text = content.trim();
-    if (text.startsWith('```')) {
-      text = text.replaceFirst(RegExp(r'^```[a-zA-Z]*\s*'), '');
-      if (text.endsWith('```')) {
-        text = text.substring(0, text.length - 3);
-      }
-    }
-    final start = text.indexOf('{');
-    final end = text.lastIndexOf('}');
-    if (start == -1 || end == -1 || end <= start) {
-      throw const AiException(
-        AiErrorType.badResponse,
-        'AI вернул ответ не в JSON.',
-      );
-    }
-    try {
-      final decoded = jsonDecode(text.substring(start, end + 1));
-      if (decoded is Map<String, dynamic>) return decoded;
-      if (decoded is Map) return Map<String, dynamic>.from(decoded);
-    } catch (_) {
-      // Ниже отдадим понятную ошибку.
-    }
-    throw const AiException(
-      AiErrorType.badResponse,
-      'Не получилось разобрать ответ AI.',
-    );
-  }
+  static Map<String, dynamic> extractJson(String content) =>
+      AiJsonExtractor.extractObject(content);
 
-  static String _string(dynamic value) => value == null ? '' : value.toString();
+  static String _string(dynamic value) => AiJsonExtractor.asString(value);
 
   static double _confidence(dynamic value) {
     final parsed = value is num
@@ -158,8 +129,6 @@ class DiagnosisResponseValidator {
     return text == 'true' || text == 'да' || text == '1';
   }
 
-  static String _clip(String value, int maxLength) {
-    if (value.length <= maxLength) return value;
-    return '${value.substring(0, maxLength).trim()}…';
-  }
+  static String _clip(String value, int maxLength) =>
+      AiJsonExtractor.clip(value, maxLength);
 }

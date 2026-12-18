@@ -1,10 +1,8 @@
-import 'dart:convert';
-
 import 'package:project_hp/features/ai/domain/entities/ai_context.dart';
-import 'package:project_hp/features/ai/domain/entities/ai_exception.dart';
 import 'package:project_hp/features/ai/domain/entities/ai_models.dart';
-import 'package:project_hp/features/ai/domain/services/catalog_retriever.dart';
+import 'package:project_hp/features/ai/domain/services/ai_json_extractor.dart';
 import 'package:project_hp/features/ai/domain/services/safety_service.dart';
+import 'package:project_hp/features/catalog/domain/services/catalog_gateway.dart';
 import 'package:project_hp/features/hp/domain/services/hp_service.dart';
 
 /// Разбирает и строго валидирует JSON-ответ AI:
@@ -14,7 +12,7 @@ import 'package:project_hp/features/hp/domain/services/hp_service.dart';
 class AiResponseValidator {
   AiResponseValidator(this._catalog);
 
-  final CatalogRetriever _catalog;
+  final CatalogGateway _catalog;
 
   Future<AiResult> validate({
     required String content,
@@ -43,9 +41,7 @@ class AiResponseValidator {
     final reply = _string(json['reply']).trim();
     final medicationMarks = _parseMedicationMarks(json, context);
     final clarifyingQuestion = _clipReply(
-      _string(json['clarifying_question'])
-          .replaceAll(RegExp(r'\s+'), ' ')
-          .trim(),
+      _string(json['clarifying_question']),
       220,
     );
     return AiResult(
@@ -62,10 +58,8 @@ class AiResponseValidator {
     );
   }
 
-  static String _clipReply(String value, int maxLength) {
-    if (value.length <= maxLength) return value;
-    return '${value.substring(0, maxLength).trim()}…';
-  }
+  static String _clipReply(String value, int maxLength) =>
+      AiJsonExtractor.collapseAndClip(value, maxLength);
 
   List<AiMedicationMark> _parseMedicationMarks(
     Map<String, dynamic> json,
@@ -120,33 +114,8 @@ class AiResponseValidator {
     return hour * 60 + minute;
   }
 
-  Map<String, dynamic> extractJson(String content) {
-    var text = content.trim();
-    if (text.startsWith('```')) {
-      text = text.replaceFirst(RegExp(r'^```[a-zA-Z]*\s*'), '');
-      if (text.endsWith('```')) {
-        text = text.substring(0, text.length - 3);
-      }
-    }
-    final start = text.indexOf('{');
-    final end = text.lastIndexOf('}');
-    if (start == -1 || end == -1 || end <= start) {
-      throw const AiException(
-        AiErrorType.badResponse,
-        'AI вернул ответ не в JSON.',
-      );
-    }
-    try {
-      final decoded = jsonDecode(text.substring(start, end + 1));
-      if (decoded is Map<String, dynamic>) return decoded;
-    } catch (_) {
-      // Ниже отдадим понятную ошибку.
-    }
-    throw const AiException(
-      AiErrorType.badResponse,
-      'Не получилось разобрать ответ AI.',
-    );
-  }
+  Map<String, dynamic> extractJson(String content) =>
+      AiJsonExtractor.extractObject(content);
 
   List<AiSuggestion> _parseSuggestions(
     Map<String, dynamic> json,
@@ -218,8 +187,10 @@ class AiResponseValidator {
             param: param,
             confidence: _confidence(item['confidence']),
             reason: _string(item['reason']).trim(),
-            hpEffect:
-                HpService.calculateActivityEffect(activity, param).round(),
+            hpEffect: HpService.calculateActivityEffect(
+              activity,
+              param,
+            ).round(),
           );
           break;
       }
@@ -254,16 +225,11 @@ class AiResponseValidator {
       final alreadySuggested = suggestions.any(
         (s) => s.type == AiSuggestionType.disease && s.id == disease.id,
       );
-      if (alreadySuggested ||
-          possibleDiseases.any((s) => s.id == disease.id)) {
+      if (alreadySuggested || possibleDiseases.any((s) => s.id == disease.id)) {
         continue;
       }
       final scale = HpService.diseaseScale(disease);
-      final param = _param(
-        item['param'] ?? scale.min,
-        scale.min,
-        scale.max,
-      );
+      final param = _param(item['param'] ?? scale.min, scale.min, scale.max);
       // Для лёгкого одиночного симптома отсекаем болезни с большим уроном.
       final damage = HpService.calculateDiseaseEffect(disease, param);
       if (damage > damageLimit) continue;
@@ -300,7 +266,7 @@ class AiResponseValidator {
     return complexPicture ? 20 : 10;
   }
 
-  String _string(dynamic value) => value == null ? '' : value.toString();
+  String _string(dynamic value) => AiJsonExtractor.asString(value);
 
   AiSuggestionType? _typeFromString(String? value) {
     switch (value) {

@@ -3,11 +3,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:project_hp/core/di/providers.dart';
 import 'package:project_hp/core/presentation/widgets/glass.dart';
 import 'package:project_hp/core/theme/app_theme.dart';
 import 'package:project_hp/features/profile/presentation/user_provider.dart';
 import 'package:project_hp/features/references/domain/entities/reference_entities.dart';
+import 'package:project_hp/features/references/presentation/references_providers.dart';
 
 class _SectionMeta {
   final String title;
@@ -36,7 +36,8 @@ _SectionMeta _metaFor(ReferenceSection? section) {
         icon: Icons.restaurant_rounded,
         color: AppPalette.mint,
         detailsLabel: 'Примечание',
-        disclaimer: 'Данные ориентировочные и зависят от продукта и способа '
+        disclaimer:
+            'Данные ориентировочные и зависят от продукта и способа '
             'приготовления. Это не персональная диета.',
       );
     case ReferenceSection.habits:
@@ -46,7 +47,8 @@ _SectionMeta _metaFor(ReferenceSection? section) {
         icon: Icons.check_circle_outline_rounded,
         color: AppPalette.amber,
         detailsLabel: 'Как внедрить',
-        disclaimer: 'Выбирайте то, что подходит именно вам, без давления и '
+        disclaimer:
+            'Выбирайте то, что подходит именно вам, без давления и '
             'строгих запретов.',
       );
     case ReferenceSection.skin:
@@ -56,7 +58,8 @@ _SectionMeta _metaFor(ReferenceSection? section) {
         icon: Icons.spa_rounded,
         color: AppPalette.pink,
         detailsLabel: 'На что обратить внимание',
-        disclaimer: 'Справочная информация не заменяет осмотр дерматолога. '
+        disclaimer:
+            'Справочная информация не заменяет осмотр дерматолога. '
             'Диагноз и лечение обсуждайте с врачом.',
       );
     case ReferenceSection.dental:
@@ -75,7 +78,8 @@ _SectionMeta _metaFor(ReferenceSection? section) {
         icon: Icons.science_rounded,
         color: AppPalette.primary,
         detailsLabel: 'Подготовка',
-        disclaimer: 'Нормы зависят от лаборатории, пола и возраста. '
+        disclaimer:
+            'Нормы зависят от лаборатории, пола и возраста. '
             'Результаты интерпретирует врач.',
       );
     case ReferenceSection.vaccinations:
@@ -94,7 +98,8 @@ _SectionMeta _metaFor(ReferenceSection? section) {
         icon: Icons.local_hospital_rounded,
         color: AppPalette.danger,
         detailsLabel: 'Как часто',
-        disclaimer: 'Частота осмотров зависит от возраста и факторов риска. '
+        disclaimer:
+            'Частота осмотров зависит от возраста и факторов риска. '
             'При острых жалобах не откладывайте визит к врачу.',
       );
   }
@@ -139,9 +144,8 @@ class ReferenceHubScreen extends StatelessWidget {
                         meta: _metaFor(section),
                         onTap: () => Navigator.of(context).push(
                           MaterialPageRoute(
-                            builder: (_) => ReferenceListScreen(
-                              section: section,
-                            ),
+                            builder: (_) =>
+                                ReferenceListScreen(section: section),
                           ),
                         ),
                       ),
@@ -152,8 +156,7 @@ class ReferenceHubScreen extends StatelessWidget {
                     'catalog.db и работают без интернета.',
                     style: theme.textTheme.labelSmall?.copyWith(
                       height: 1.4,
-                      color: theme.colorScheme.onSurface
-                          .withValues(alpha: 0.5),
+                      color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
                     ),
                   ),
                 ],
@@ -236,15 +239,6 @@ class _ReferenceListScreenState extends ConsumerState<ReferenceListScreen> {
   final _searchController = TextEditingController();
   Timer? _debounce;
   String _query = '';
-  Future<List<FoodItem>>? _foodsFuture;
-  Future<List<ReferenceEntry>>? _entriesFuture;
-  int _requestId = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
 
   @override
   void dispose() {
@@ -253,37 +247,28 @@ class _ReferenceListScreenState extends ConsumerState<ReferenceListScreen> {
     super.dispose();
   }
 
-  void _load() {
-    final repo = ref.read(catalogRepositoryProvider);
-    final requestId = ++_requestId;
-    final query = _query;
-    if (widget.section == null) {
-      final future = repo.getFoods(query: query);
-      _foodsFuture = future;
-      future.then((_) {
-        if (mounted && requestId == _requestId) setState(() {});
-      });
-    } else {
-      final future = repo.getReferenceEntries(widget.section!, query: query);
-      _entriesFuture = future;
-      future.then((_) {
-        if (mounted && requestId == _requestId) setState(() {});
-      });
-    }
-  }
-
   void _onSearchChanged(String value) {
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 200), () {
       if (!mounted) return;
-      _query = value;
-      setState(_load);
+      setState(() => _query = value);
     });
   }
 
   @override
   Widget build(BuildContext context) {
     final meta = _metaFor(widget.section);
+    final foodsAsync = widget.section == null
+        ? ref.watch(foodsQueryProvider(_query))
+        : null;
+    final entriesAsync = widget.section != null
+        ? ref.watch(
+            referenceEntriesQueryProvider((
+              section: widget.section!,
+              query: _query,
+            )),
+          )
+        : null;
     return GlassScaffold(
       body: CustomScrollView(
         physics: const BouncingScrollPhysics(),
@@ -309,10 +294,7 @@ class _ReferenceListScreenState extends ConsumerState<ReferenceListScreen> {
                           onPressed: () {
                             _debounce?.cancel();
                             _searchController.clear();
-                            setState(() {
-                              _query = '';
-                              _load();
-                            });
+                            setState(() => _query = '');
                           },
                         )
                       : null,
@@ -332,8 +314,8 @@ class _ReferenceListScreenState extends ConsumerState<ReferenceListScreen> {
             child: Padding(
               padding: const EdgeInsets.fromLTRB(18, 0, 18, 70),
               child: widget.section == null
-                  ? _buildFoods(meta)
-                  : _buildEntries(meta),
+                  ? _buildFoods(meta, foodsAsync!)
+                  : _buildEntries(meta, entriesAsync!),
             ),
           ),
         ],
@@ -341,77 +323,60 @@ class _ReferenceListScreenState extends ConsumerState<ReferenceListScreen> {
     );
   }
 
-  Widget _buildFoods(_SectionMeta meta) {
-    final future = _foodsFuture;
-    if (future == null) return const SizedBox.shrink();
-    return FutureBuilder<List<FoodItem>>(
-      future: future,
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Padding(
-            padding: EdgeInsets.symmetric(vertical: 40),
-            child: Center(child: CircularProgressIndicator()),
-          );
-        }
-        if (snapshot.hasError) {
-          return GlassContainer(
-            child: Text('Не удалось загрузить справочник: ${snapshot.error}'),
-          );
-        }
-        final items = snapshot.data ?? const <FoodItem>[];
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (items.isEmpty)
-              const _EmptyReference()
-            else
-              for (final item in items)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: _FoodCard(item: item),
-                ),
-            const SizedBox(height: 8),
-            _Disclaimer(text: meta.disclaimer),
-          ],
-        );
-      },
+  Widget _buildFoods(_SectionMeta meta, AsyncValue<List<FoodItem>> foodsAsync) {
+    return foodsAsync.when(
+      loading: () => const Padding(
+        padding: EdgeInsets.symmetric(vertical: 40),
+        child: Center(child: CircularProgressIndicator()),
+      ),
+      error: (error, _) => GlassContainer(
+        child: Text('Не удалось загрузить справочник: $error'),
+      ),
+      data: (items) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (items.isEmpty)
+            const _EmptyReference()
+          else
+            for (final item in items)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: _FoodCard(item: item),
+              ),
+          const SizedBox(height: 8),
+          _Disclaimer(text: meta.disclaimer),
+        ],
+      ),
     );
   }
 
-  Widget _buildEntries(_SectionMeta meta) {
-    final future = _entriesFuture;
-    if (future == null) return const SizedBox.shrink();
-    return FutureBuilder<List<ReferenceEntry>>(
-      future: future,
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Padding(
-            padding: EdgeInsets.symmetric(vertical: 40),
-            child: Center(child: CircularProgressIndicator()),
-          );
-        }
-        if (snapshot.hasError) {
-          return GlassContainer(
-            child: Text('Не удалось загрузить справочник: ${snapshot.error}'),
-          );
-        }
-        final items = snapshot.data ?? const <ReferenceEntry>[];
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (items.isEmpty)
-              const _EmptyReference()
-            else
-              for (final item in items)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: _ReferenceCard(item: item, meta: meta),
-                ),
-            const SizedBox(height: 8),
-            _Disclaimer(text: meta.disclaimer),
-          ],
-        );
-      },
+  Widget _buildEntries(
+    _SectionMeta meta,
+    AsyncValue<List<ReferenceEntry>> entriesAsync,
+  ) {
+    return entriesAsync.when(
+      loading: () => const Padding(
+        padding: EdgeInsets.symmetric(vertical: 40),
+        child: Center(child: CircularProgressIndicator()),
+      ),
+      error: (error, _) => GlassContainer(
+        child: Text('Не удалось загрузить справочник: $error'),
+      ),
+      data: (items) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (items.isEmpty)
+            const _EmptyReference()
+          else
+            for (final item in items)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: _ReferenceCard(item: item, meta: meta),
+              ),
+          const SizedBox(height: 8),
+          _Disclaimer(text: meta.disclaimer),
+        ],
+      ),
     );
   }
 }
@@ -501,10 +466,7 @@ class _FoodCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              GlassPill(
-                label: item.category,
-                color: AppPalette.mint,
-              ),
+              GlassPill(label: item.category, color: AppPalette.mint),
             ],
           ),
           const SizedBox(height: 8),
@@ -512,10 +474,22 @@ class _FoodCard extends StatelessWidget {
             spacing: 8,
             runSpacing: 6,
             children: [
-              _MacroChip(label: '${_fmt(item.kcal)} ккал', color: AppPalette.amber),
-              _MacroChip(label: 'Б ${_fmt(item.protein)} г', color: AppPalette.mint),
-              _MacroChip(label: 'Ж ${_fmt(item.fat)} г', color: AppPalette.pink),
-              _MacroChip(label: 'У ${_fmt(item.carbs)} г', color: AppPalette.primary),
+              _MacroChip(
+                label: '${_fmt(item.kcal)} ккал',
+                color: AppPalette.amber,
+              ),
+              _MacroChip(
+                label: 'Б ${_fmt(item.protein)} г',
+                color: AppPalette.mint,
+              ),
+              _MacroChip(
+                label: 'Ж ${_fmt(item.fat)} г',
+                color: AppPalette.pink,
+              ),
+              _MacroChip(
+                label: 'У ${_fmt(item.carbs)} г',
+                color: AppPalette.primary,
+              ),
             ],
           ),
           const SizedBox(height: 6),

@@ -122,28 +122,10 @@ class AppDatabase {
         created_at TEXT NOT NULL
       )
     ''');
-    await db.execute('''
-      CREATE TABLE reminders (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        title TEXT NOT NULL,
-        minutes INTEGER NOT NULL,
-        weekdays INTEGER NOT NULL,
-        enabled INTEGER NOT NULL,
-        created_at TEXT NOT NULL
-      )
-    ''');
+    await _createRemindersTable(db);
     await _createMedicationTables(db);
     await _createWeeklyPlanTables(db);
-    await db.execute(
-      'CREATE INDEX idx_ai_messages_conversation '
-      'ON ai_messages(conversation_id, created_at)',
-    );
-    await db.execute(
-      'CREATE INDEX idx_hp_history_time ON hp_history(time)',
-    );
-    await db.execute(
-      'CREATE INDEX idx_diary_date ON diary_entries(date)',
-    );
+    await _createCoreIndexes(db);
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
@@ -154,22 +136,50 @@ class AppDatabase {
       await db.execute(
         'ALTER TABLE selected_traumas ADD COLUMN duration_days INTEGER',
       );
-      await db.execute('''
-        CREATE TABLE IF NOT EXISTS reminders (
-          id INTEGER PRIMARY KEY AUTOINCREMENT,
-          title TEXT NOT NULL,
-          minutes INTEGER NOT NULL,
-          weekdays INTEGER NOT NULL,
-          enabled INTEGER NOT NULL,
-          created_at TEXT NOT NULL
-        )
-      ''');
+      await _createRemindersTable(db);
     }
     if (oldVersion < 3) {
       await _createMedicationTables(db);
     }
     if (oldVersion < 4) {
       await _createWeeklyPlanTables(db);
+    }
+    await _createCoreIndexes(db);
+  }
+
+  Future<void> _createRemindersTable(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS reminders (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        minutes INTEGER NOT NULL,
+        weekdays INTEGER NOT NULL,
+        enabled INTEGER NOT NULL,
+        created_at TEXT NOT NULL
+      )
+    ''');
+  }
+
+  Future<void> _createCoreIndexes(DatabaseExecutor db) async {
+    final rows = await db.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type = 'table'",
+    );
+    final tables = rows.map((row) => row['name']?.toString()).toSet();
+    if (tables.contains('ai_messages')) {
+      await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_ai_messages_conversation '
+        'ON ai_messages(conversation_id, created_at)',
+      );
+    }
+    if (tables.contains('hp_history')) {
+      await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_hp_history_time ON hp_history(time)',
+      );
+    }
+    if (tables.contains('diary_entries')) {
+      await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_diary_date ON diary_entries(date)',
+      );
     }
   }
 

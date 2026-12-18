@@ -415,6 +415,22 @@ void main() {
     );
     expect((await profile.getUser())!.name, 'Кира');
 
+    // Снимок с будущей версией схемы данных не применяется.
+    final futureSchema = await BackupCipher().encryptJson(
+      {
+        'format': BackupService.snapshotFormat,
+        'version': BackupService.snapshotVersion,
+        'schema_version': BackupService.snapshotSchemaVersion + 1,
+        'data': <String, dynamic>{},
+      },
+      'secret1',
+    );
+    await expectLater(
+      service.importBytes(utf8.encode(futureSchema), 'secret1'),
+      throwsA(isA<BackupException>()),
+    );
+    expect((await profile.getUser())!.name, 'Кира');
+
     // Пустой снимок (без профиля) корректно восстанавливается.
     await profile.saveUser(
       const UserModel(name: 'Temp', age: 30, height: 170, weight: 65, gender: 'male'),

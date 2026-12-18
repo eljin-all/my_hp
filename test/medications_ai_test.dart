@@ -10,7 +10,7 @@ import 'package:project_hp/features/ai/domain/entities/ai_models.dart';
 import 'package:project_hp/features/ai/domain/services/ai_context_builder.dart';
 import 'package:project_hp/features/ai/domain/services/ai_prompt_builder.dart';
 import 'package:project_hp/features/ai/domain/services/ai_response_validator.dart';
-import 'package:project_hp/features/ai/domain/services/catalog_retriever.dart';
+import 'package:project_hp/features/catalog/domain/services/catalog_retriever.dart';
 import 'package:project_hp/features/ai/domain/use_cases/send_ai_message.dart';
 import 'package:project_hp/features/catalog/data/catalog_database.dart';
 import 'package:project_hp/features/catalog/data/catalog_repository.dart';

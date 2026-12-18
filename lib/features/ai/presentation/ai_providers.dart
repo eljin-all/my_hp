@@ -10,15 +10,10 @@ import 'package:project_hp/features/ai/domain/entities/ai_client.dart';
 import 'package:project_hp/features/ai/domain/services/ai_context_builder.dart';
 import 'package:project_hp/features/ai/domain/services/ai_prompt_builder.dart';
 import 'package:project_hp/features/ai/domain/services/ai_response_validator.dart';
-import 'package:project_hp/features/ai/domain/services/catalog_retriever.dart';
 import 'package:project_hp/features/ai/domain/use_cases/send_ai_message.dart';
 
 final aiChatRepositoryProvider = Provider<AiChatRepository>((ref) {
   return AiChatRepository(ref.watch(appDatabaseProvider));
-});
-
-final catalogRetrieverProvider = Provider<CatalogRetriever>((ref) {
-  return CatalogRetriever(ref.watch(catalogRepositoryProvider));
 });
 
 final aiClientProvider = Provider<AiClient>((ref) {
@@ -41,11 +36,11 @@ final aiPromptBuilderProvider = Provider<AiPromptBuilder>((ref) {
 });
 
 final aiContextBuilderProvider = Provider<AiContextBuilder>((ref) {
-  return AiContextBuilder(ref.watch(catalogRetrieverProvider));
+  return AiContextBuilder(ref.watch(catalogGatewayProvider));
 });
 
 final aiResponseValidatorProvider = Provider<AiResponseValidator>((ref) {
-  return AiResponseValidator(ref.watch(catalogRetrieverProvider));
+  return AiResponseValidator(ref.watch(catalogGatewayProvider));
 });
 
 final sendAiMessageProvider = Provider<SendAiMessage>((ref) {

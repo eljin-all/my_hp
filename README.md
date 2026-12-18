@@ -107,38 +107,40 @@
 lib/
 ├── main.dart
 ├── core/
-│   ├── app/                 # MainScreen, RootGate
-│   ├── backup/              # шифрованный E2E-бэкап и транспорт файла
+│   ├── app/                 # MainScreen (ленивые вкладки), RootGate
+│   ├── backup/              # шифрованный E2E-бэкап, секции-кодеки и транспорт файла
 │   ├── config/              # AI config + локальные секреты (gitignored)
 │   ├── data/                # SettingsRepository
 │   ├── database/            # AppDatabase (sqflite) + миграция SharedPreferences
-│   ├── di/                  # Riverpod-провайдеры репозиториев
+│   ├── di/                  # Riverpod-провайдеры репозиториев и Clock
 │   ├── files/               # FileSharer (системное «Поделиться»)
+│   ├── notifications/       # NotificationSyncService: права, напоминания и лекарства
 │   ├── presentation/widgets # glass UI, bottom nav
 │   ├── security/            # SecureSecretStore (flutter_secure_storage)
 │   ├── theme/               # светлая/тёмная тема
-│   └── utils/               # диалоги, плюрализация, кэш строк
+│   ├── time/                # Clock/SystemClock/FixedClock
+│   └── utils/               # диалоги, плюрализация, форматирование времени
 └── features/
     ├── ai/
-    │   ├── data/            # DirectOpenCodeClient, ProxyAiClient, SSE-транспорт, AiChatRepository
-    │   ├── domain/          # entities, contracts, CatalogRetriever, ContextBuilder, PromptBuilder, Validator, SendAiMessage
-    │   └── presentation/    # AiChatController, AiAssistantScreen, Riverpod-провайдеры
+    │   ├── data/            # DirectOpenCodeClient, ProxyAiClient, SSE-транспорт, AiChatRepository, AiBackupCodec
+    │   ├── domain/          # entities, contracts, AiJsonExtractor, ContextBuilder, PromptBuilder, Validator, SendAiMessage
+    │   └── presentation/    # AiChatController, AiAssistantScreen, AiApplyActions, виджеты и Riverpod-провайдеры
     ├── calendar/            # HealthCalendar (группировка по дням) и экран календаря
-    ├── catalog/             # CatalogDatabase (assets), CatalogRepository, SelectionRepository, matcher, экраны
+    ├── catalog/             # CatalogDatabase (assets), CatalogRepository, SelectionRepository, CatalogGateway/Retriever, matcher
     ├── diagnosis_scan/      # OCR-сервис (Tesseract), парсер кодов/названий, AI-валидатор, экран «Диагноз по фото»
     ├── diary/               # DiaryRepository, DiaryNotifier, sheet
     ├── emergency/           # EmergencyRepository, звонок
     ├── home/                # HomeTab, HealthCard
     ├── hp/                  # HealthState, HpService, HpRepository, DeadScreen, график
-    ├── medications/         # MedicationRepository, расписание/приверженность, напоминания, экран курсов
+    ├── medications/         # MedicationRepository, расписание/приверженность, экран курсов, карточки, MedicationsBackupCodec
     ├── onboarding/
-    ├── profile/             # ProfileRepository, UserNotifier, экран профиля, AI settings, backup UI
-    ├── references/          # справочники: продукты/вода, привычки, кожа, стоматология, анализы, вакцинации, врачи
-    ├── reminders/           # ReminderRepository, планировщик уведомлений, экран и редактор напоминаний
+    ├── profile/             # ProfileRepository, UserNotifier, экран профиля, секции/шиты, навигация, backup UI
+    ├── references/          # справочники и family-провайдеры поиска: продукты/вода, привычки, кожа, стоматология, анализы, вакцинации, врачи
+    ├── reminders/           # ReminderRepository, планировщик уведомлений, экран, редактор, RemindersBackupCodec
     ├── reports/             # ReportService (PDF/CSV) и лист экспорта отчёта
     ├── systems/             # системы организма и 3D-просмотр
-    ├── trends/              # TrendAnalytics (средние/дельты/наблюдения) и экран трендов
-    └── weekly_summary/      # итоги недели, AI/локальная сводка и план с отметками по дням
+    ├── trends/              # TrendAnalytics (средние/дельты/наблюдения, произвольный диапазон дат) и экран трендов
+    └── weekly_summary/      # итоги за календарную неделю, AI/локальная сводка, план-семейство по неделям, WeeklyPlanBackupCodec
 ```
 
 ### Поток данных
@@ -174,18 +176,17 @@ healthStateProvider → HealthState.recalculate → HpService (чистый ра
 
 - **Domain**: `AiContext`, `AiResult`, `AiSuggestion`, `AiMessage`, `AiConversation`, контракт `AiClient`, `AiCancellationToken`, `AiException`.
 - **Services/use cases**:
-  - `CatalogRetriever` — релевантные кандидаты и резолв болезней через SQLite-каталог;
-  - `AiContextBuilder` — профиль, HP, выбранные записи, последние записи дневника, кандидаты каталога;
+  - `CatalogGateway` / `CatalogRetriever` (в `catalog/domain`) — общий контракт и SQLite-реализация релевантных кандидатов и резолва болезней; AI-слой и распознавание диагнозов зависят от контракта, а `CatalogMatcher` не зависит от AI-сущностей;
   - `AiContextBuilder` — профиль, HP, выбранные записи, последние записи дневника, активные курсы лекарств и кандидаты каталога;
   - `AiPromptBuilder` — версионируемый системный промпт (`my_hp_assistant_v5`) и описание JSON-схемы;
-  - `AiResponseValidator` — строгий разбор JSON: только записи из каталога, кламп параметров по шкалам, фильтр классов МКБ-10 (`R/S–T/V–Y/Z` не болезни), лимит урона «возможных болезней», дедупликация;
+  - `AiResponseValidator` — строгий разбор JSON через общий `AiJsonExtractor`: только записи из каталога, кламп параметров по шкалам, фильтр классов МКБ-10 (`R/S–T/V–Y/Z` не болезни), лимит урона «возможных болезней», дедупликация;
   - `SendAiMessage` — сценарий запроса с историей текущего диалога (`AiDialogueHistory`), режимами ответа, уточняющими вопросами и офлайн-фолбэком (`AiClarifyingHeuristics`).
 - **Data**:
   - `DirectOpenCodeClient` — dev-режим, прямой OpenAI-совместимый запрос к OpenCode Go;
   - `ProxyAiClient` — production-режим через собственный прокси, без ключа в APK;
   - общий `OpenAiTransport`: SSE-стриминг, ретраи с backoff на сетевых/5xx ошибках, fallback без `response_format` при 400, отмена активного HTTP-клиента;
   - `AiChatRepository` — история диалогов и сообщений в SQLite (`ai_conversations`, `ai_messages`), метаданные предложений в `meta_json`.
-- **Presentation**: `AiChatController` (стриминг, отмена, повтор, офлайн-фолбэк, память + SQLite) и `AiAssistantScreen` без изменения привычного UX.
+- **Presentation**: `AiChatController` (стриминг, отмена, повтор, офлайн-фолбэк, память + SQLite), `AiApplyActions` (применение предложений и отметок лекарств), вынесенные виджеты чата и `AiAssistantScreen` без изменения привычного UX.
 
 ### Dev: прямой ключ
 
@@ -238,11 +239,11 @@ flutter build apk --release `
 ## Приватность и бэкап
 
 - Регистрация и аккаунт не нужны — приложение local-first.
-- Секреты AI и токены прокси хранятся в `flutter_secure_storage` (Keychain / Android Keystore), напоминания — локально в SQLite (`reminders`) и в системном планировщике уведомлений.
+- Секреты AI и токены прокси хранятся в `flutter_secure_storage` (Keychain / Android Keystore), напоминания — локально в SQLite (`reminders`) и в системном планировщике уведомлений. Провайдеры данных не имеют побочных эффектов в `build()`: права и расписание синхронизирует `NotificationSyncService` при запуске, возврате в приложение, после изменений и восстановления бэкапа (для сохранённого курса обновляются только его уведомления).
 - **Тихие часы** 23:00–07:00 по умолчанию отключают звук/показ напоминаний в это время; переключатель находится на экране «Напоминания».
 - **Профиль → Данные и приватность**:
   - **Экспортировать бэкап** — создаёт файл `my_hp_backup_*.myhp` с зашифрованным E2E-конвертом (AES-256-GCM, ключ из пароля через PBKDF2-HMAC-SHA256, 120 000 итераций, случайные salt/nonce) и открывает системное меню «Поделиться». Внутри — профиль с аватаром, настройки, выбранные записи с параметрами (включая дату начала/длительность симптомов), дневник, история HP, напоминания, лекарства и отметки о приёме, план недели, AI-диалоги и сообщения. Ключи из защищённого хранилища в файл не попадают.
-  - **Импортировать бэкап** — выбор файла, ввод пароля, подтверждение и атомарная замена локальных данных в SQLite (старые бэкапы без напоминаний тоже поддерживаются). Неверный пароль/повреждённый файл дают понятную ошибку и не меняют данные.
+  - **Импортировать бэкап** — выбор файла, ввод пароля, подтверждение и атомарная замена локальных данных в SQLite (старые бэкапы без напоминаний и без `schema_version` тоже поддерживаются). Неверный пароль/повреждённый файл или неизвестная версия схемы дают понятную ошибку и не меняют данные.
   - **Отчёт для врача** — `PDF` или `CSV` за 7/30/90 дней, **без пароля** (по согласованию): формируется на устройстве и отдаётся через системное «Поделиться». Внутри — профиль, выбранные болезни/симптомы/активности, дневник, история HP, тренды и наблюдения с оговоркой, что это не медицинское заключение.
 - **Диагноз по фото**: фото нужно только для локального OCR (`tesseract_ocr`, модели `rus+eng` в `assets/tessdata`), после распознавания временные файлы удаляются, в SQLite и бэкап фото/распознанный текст не попадают. Если AI настроен, ему отправляется только фрагмент с диагнозами (до 4000 символов), из которого вырезаны ФИО, даты рождения, адреса, телефоны, полисы и другие личные данные. Ответ AI и локальные находки проверяются по `catalog.db` с учётом пола; классы R/S–T/V–Y/Z не добавляются как болезни; при недоступном AI работает локальный разбор. Записи добавляются только вручную.
 - Пароль бэкапа нигде не сохраняется — без него восстановить зашифрованный бэкап нельзя. Формат конверта расширяем: облачную синхронизацию можно добавить как ещё один `BackupTransport`, не меняя шифрование (сервер видит только шифротекст).
@@ -274,7 +275,7 @@ flutter analyze
 flutter test
 ```
 
-Покрыто (**115 Flutter-тестов**):
+Покрыто (**123 Flutter-теста**):
 
 - расчёт HP, ИМТ, клампы параметров, фиксированные травмы, бонус восстановления, `systemPercent` (`hp_service_test.dart`);
 - поиск и локальные подсказки каталога (`catalog_matcher_test.dart`);
@@ -289,9 +290,10 @@ flutter test
 - отчёт для врача: PDF/CSV за период, фильтрация чужих дат, экранирование CSV, пустой период (`report_service_test.dart`);
 - диагноз по фото: нормализация кодов МКБ-10 с OCR-ошибками, «под вопросом»/«исключить», обрезка персональных данных, промпт и валидатор AI, проверка по каталогу с учётом пола, конфликт OCR-кода и названия, перенос строк, локальный фолбэк (`diagnosis_scan_test.dart`);
 - лекарства и курсы: статусы и длительность, план на день, приверженность и история приёмов, репозиторий, напоминания с тихими часами и правами, бэкап, миграция БД v2 → v3 (`medications_test.dart`); связь с AI — контекст активных курсов, `medication_marks`, офлайн-фолбэк (`medications_ai_test.dart`);
-- итоги недели и план: границы недели, вклад активностей в HP, локальные итоги, промпт и валидатор AI, план по дням, сохранение отметок, бэкап, миграция БД v3 → v4 (`weekly_summary_test.dart`);
+- итоги недели и план: календарная неделя пн–вс, вклад активностей в HP, локальные итоги, промпт и валидатор AI, план по дням, family-провайдер по неделе и защита от полуночного перехода, сохранение отметок, бэкап со `schema_version`, миграция БД v3 → v4 (`weekly_summary_test.dart`);
 - улучшенный AI-диалог: история сообщений, режимы ответа, уточняющие вопросы и эвристики, офлайн-фолбэк, сброс новым диалогом (`ai_dialogue_test.dart`);
-- онбординг (`widget_test.dart`).
+- архитектурные проверки: чистые провайдеры без планирования в `build()`, `NotificationSyncService` с точечным обновлением курса, календарные итоги, расширенный бэкап и `Clock` (`medications_test.dart`, `reminders_test.dart`, `weekly_summary_test.dart`, `app_database_test.dart`);
+- smoke-тесты экранов: профиль, справочники с поиском, лекарства, напоминания, итоги недели, AI-ассистент и ленивые вкладки (`ui_smoke_test.dart`), онбординг (`widget_test.dart`).
 
 Прокси проверяется отдельно:
 

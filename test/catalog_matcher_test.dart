@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:project_hp/features/ai/domain/entities/ai_models.dart';
 import 'package:project_hp/features/catalog/domain/entities/activity.dart';
+import 'package:project_hp/features/catalog/domain/entities/catalog_candidates.dart';
 import 'package:project_hp/features/catalog/domain/entities/disease.dart';
 import 'package:project_hp/features/catalog/domain/entities/trauma.dart';
 import 'package:project_hp/features/catalog/domain/services/catalog_matcher.dart';
@@ -60,8 +60,8 @@ void main() {
     );
     final running = suggestions.firstWhere(
       (s) => s.name == 'Бег',
-      orElse: () => const AiSuggestion(
-        type: AiSuggestionType.activity,
+      orElse: () => const CatalogLocalSuggestion(
+        type: CatalogLocalSuggestionType.activity,
         id: '',
         name: '',
         param: 0,
@@ -80,7 +80,10 @@ void main() {
       traumas: traumas,
       activities: activities,
     );
-    expect(suggestions.any((s) => s.type == AiSuggestionType.disease), isFalse);
+    expect(
+      suggestions.any((s) => s.type == CatalogLocalSuggestionType.disease),
+      isFalse,
+    );
   });
 
   test('локальный поиск предлагает болезнь при явном диагнозе', () {
@@ -91,7 +94,7 @@ void main() {
       activities: activities,
     );
     expect(
-      suggestions.any((s) => s.type == AiSuggestionType.disease),
+      suggestions.any((s) => s.type == CatalogLocalSuggestionType.disease),
       isTrue,
     );
   });

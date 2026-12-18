@@ -6,16 +6,22 @@ import 'package:project_hp/core/data/settings_repository.dart';
 import 'package:project_hp/core/database/app_database.dart';
 import 'package:project_hp/core/files/file_sharer.dart';
 import 'package:project_hp/core/security/secure_secret_store.dart';
+import 'package:project_hp/core/time/clock.dart';
 import 'package:project_hp/features/catalog/data/catalog_database.dart';
 import 'package:project_hp/features/catalog/data/catalog_repository.dart';
 import 'package:project_hp/features/catalog/data/selection_repository.dart';
+import 'package:project_hp/features/catalog/domain/services/catalog_gateway.dart';
+import 'package:project_hp/features/catalog/domain/services/catalog_retriever.dart';
 import 'package:project_hp/features/diary/data/diary_repository.dart';
 import 'package:project_hp/features/emergency/data/emergency_repository.dart';
 import 'package:project_hp/features/hp/data/hp_repository.dart';
 import 'package:project_hp/features/profile/data/profile_repository.dart';
 
-final appDatabaseProvider =
-    Provider<AppDatabase>((ref) => AppDatabase.instance);
+final appDatabaseProvider = Provider<AppDatabase>(
+  (ref) => AppDatabase.instance,
+);
+
+final clockProvider = Provider<Clock>((ref) => const SystemClock());
 
 final secureSecretStoreProvider = Provider<SecureSecretStore>((ref) {
   return SecureSecretStore();
@@ -30,9 +36,7 @@ final fileSharerProvider = Provider<FileSharer>((ref) {
 });
 
 final backupTransportProvider = Provider<BackupTransport>((ref) {
-  return LocalShareBackupTransport(
-    fileSharer: ref.watch(fileSharerProvider),
-  );
+  return LocalShareBackupTransport(fileSharer: ref.watch(fileSharerProvider));
 });
 
 final settingsRepositoryProvider = Provider<SettingsRepository>((ref) {
@@ -68,4 +72,8 @@ final catalogDatabaseProvider = Provider<CatalogDatabase>((ref) {
 
 final catalogRepositoryProvider = Provider<CatalogRepository>((ref) {
   return CatalogRepository(ref.watch(catalogDatabaseProvider));
+});
+
+final catalogGatewayProvider = Provider<CatalogGateway>((ref) {
+  return CatalogRetriever(ref.watch(catalogRepositoryProvider));
 });

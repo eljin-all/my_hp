@@ -11,6 +11,9 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:project_hp/core/backup/backup_cipher.dart';
 import 'package:project_hp/core/backup/backup_service.dart';
 import 'package:project_hp/core/database/app_database.dart';
+import 'package:project_hp/core/di/providers.dart';
+import 'package:project_hp/core/notifications/notification_providers.dart';
+import 'package:project_hp/core/time/clock.dart';
 import 'package:project_hp/features/medications/data/medication_repository.dart';
 import 'package:project_hp/features/medications/domain/entities/medication_course.dart';
 import 'package:project_hp/features/medications/domain/entities/medication_intake.dart';
@@ -18,7 +21,6 @@ import 'package:project_hp/features/medications/domain/services/medication_sched
 import 'package:project_hp/features/medications/presentation/medications_provider.dart';
 import 'package:project_hp/features/reminders/domain/entities/reminder.dart';
 import 'package:project_hp/features/reminders/domain/services/reminder_scheduler.dart';
-import 'package:project_hp/features/reminders/presentation/reminders_provider.dart';
 
 class _FakeScheduler implements ReminderScheduler {
   bool permissionGranted = true;
@@ -289,88 +291,145 @@ void main() {
     expect((await repo.getCourses()).single.id, 999);
   });
 
-  test('провайдер: расписание с тихими часами, права, отметки и удаление',
+  test('провайдер чистый, а NotificationSyncService планирует по одному курсу',
       () async {
+    final clock = FixedClock(DateTime(2026, 12, 18, 12));
     final fake = _FakeScheduler();
     final container = ProviderContainer(
-      overrides: [reminderSchedulerProvider.overrideWithValue(fake)],
+      overrides: [
+        clockProvider.overrideWithValue(clock),
+        reminderSchedulerProvider.overrideWithValue(fake),
+      ],
     );
     addTearDown(container.dispose);
     final sub = container.listen(medicationsProvider, (_, __) {});
     addTearDown(sub.close);
     await container.read(medicationsProvider.future);
     final notifier = container.read(medicationsProvider.notifier);
+    final service = container.read(notificationSyncServiceProvider);
+
+    // build() не трогает планировщик уведомлений.
+    expect(fake.scheduledMeds, isEmpty);
+    expect(fake.cancelledMeds, isEmpty);
+    expect(await service.requestPermission(), isTrue);
 
     final saved = await notifier.save(
       MedicationCourse(
         name: 'Тест',
         dosage: '1 таб',
-        startDate: DateTime.now(),
+        startDate: clock.now(),
         times: const [8 * 60, 23 * 60 + 30],
         remind: true,
       ),
     );
-    expect(saved.permissionGranted, isTrue);
-    expect(saved.course.id, isNotNull);
+    expect(saved.id, isNotNull);
+    expect(fake.scheduledMeds, isEmpty);
+    final quietHours =
+        container.read(medicationsProvider).valueOrNull!.quietHours;
+    expect(quietHours, isTrue);
+    await service.syncMedicationCourse(saved, quietHours: quietHours);
     // Тихие часы 23:30 пропущены, 08:00 запланировано.
     expect(fake.scheduledMeds, hasLength(1));
+    expect(fake.scheduledMeds.single['id'], saved.id);
     expect(fake.scheduledMeds.single['minutes'], 8 * 60);
     expect(fake.scheduledMeds.single['body'], contains('Тест'));
     expect(fake.scheduledMeds.single['slot'], 0);
 
     await notifier.toggleIntake(
-      medicationId: saved.course.id!,
-      date: DateTime.now(),
+      medicationId: saved.id!,
+      date: clock.now(),
       minutes: 8 * 60,
       taken: true,
     );
     var state = container.read(medicationsProvider).valueOrNull!;
     expect(state.intakes, hasLength(1));
+    expect(state.recentIntakes, hasLength(1));
 
-    // Будущий курс не планируется до начала.
+    // Будущий курс не планируется до начала, а уведомления уже сохранённого
+    // курса при этом не пересоздаются.
     fake.scheduledMeds.clear();
     fake.cancelledMeds.clear();
-    await notifier.save(
+    final future = await notifier.save(
       MedicationCourse(
         name: 'Будущий',
-        startDate: DateTime.now().add(const Duration(days: 30)),
+        startDate: clock.now().add(const Duration(days: 30)),
         times: const [10 * 60],
         remind: true,
       ),
     );
+    await service.syncMedicationCourse(future, quietHours: quietHours);
     expect(
       fake.scheduledMeds.any(
         (item) => (item['body'] as String).contains('Будущий'),
       ),
       isFalse,
     );
-    expect(fake.cancelledMeds, contains(saved.course.id));
+    expect(fake.cancelledMeds, contains(future.id));
+    expect(fake.cancelledMeds, isNot(contains(saved.id)));
 
-    // Без разрешения на уведомления курс сохраняется без напоминаний.
+    // Без разрешения на уведомления UI сохраняет курс с выключенными
+    // напоминаниями; сервис только отменяет старые уведомления.
     fake.permissionGranted = false;
+    expect(await service.requestPermission(), isFalse);
     final denied = await notifier.save(
       MedicationCourse(
         name: 'Без прав',
-        startDate: DateTime.now(),
+        startDate: clock.now(),
         times: const [11 * 60],
-        remind: true,
+        remind: false,
       ),
     );
-    expect(denied.permissionGranted, isFalse);
-    expect(denied.course.remind, isFalse);
+    await service.syncMedicationCourse(denied, quietHours: quietHours);
     expect(
       container
           .read(medicationsProvider)
           .valueOrNull!
-          .courseById(denied.course.id!)!
+          .courseById(denied.id!)!
           .remind,
       isFalse,
     );
+    expect(
+      fake.scheduledMeds.any((item) => item['id'] == denied.id),
+      isFalse,
+    );
 
-    await notifier.delete(saved.course.id!);
+    fake.cancelledMeds.clear();
+    await notifier.delete(saved.id!);
+    await service.cancelMedication(saved.id!);
     state = container.read(medicationsProvider).valueOrNull!;
-    expect(state.courseById(saved.course.id!), isNull);
+    expect(state.courseById(saved.id!), isNull);
     expect(state.intakes, isEmpty);
+    expect(fake.cancelledMeds, contains(saved.id));
+
+    // Сводка для профиля не требует загрузки всех данных.
+    final summary = await container.read(medicationSummaryProvider.future);
+    expect(summary.totalCourses, 2);
+    expect(summary.activeCourses, 1); // «Без прав» активен, «Будущий» — нет
+  });
+
+  test('история приёмов читается из SQLite с лимитом и сортировкой', () async {
+    final clock = FixedClock(DateTime(2026, 12, 18, 12));
+    final repo = MedicationRepository(AppDatabase.instance, clock: clock);
+    final course = await repo.saveCourse(
+      MedicationCourse(
+        name: 'Курс',
+        startDate: DateTime(2026, 12, 10),
+        times: const [8 * 60],
+      ),
+    );
+    for (final day in [10, 12, 11, 18]) {
+      await repo.setIntakeTaken(
+        medicationId: course.id!,
+        date: DateTime(2026, 12, day),
+        minutes: 8 * 60,
+        taken: true,
+      );
+    }
+    final recent = await repo.getRecentIntakes(limit: 2);
+    expect(recent.map((e) => e.date.day).toList(), [18, 12]);
+    final summary = await repo.getSummary(clock.now());
+    expect(summary.totalCourses, 1);
+    expect(summary.activeCourses, 1);
   });
 
   test('бэкап включает лекарства и отметки, старый бэкап открывается',

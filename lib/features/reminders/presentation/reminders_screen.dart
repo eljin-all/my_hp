@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:project_hp/core/notifications/notification_providers.dart';
 import 'package:project_hp/core/presentation/widgets/glass.dart';
 import 'package:project_hp/core/theme/app_theme.dart';
 import 'package:project_hp/core/utils/dialogs.dart';
@@ -44,7 +45,15 @@ class RemindersScreen extends ConsumerWidget {
       builder: (_) => ReminderEditSheet(initial: initial),
     );
     if (result == null) return;
-    final granted = await ref.read(remindersProvider.notifier).save(result);
+    final service = ref.read(notificationSyncServiceProvider);
+    var toSave = result;
+    var granted = true;
+    if (toSave.enabled) {
+      granted = await service.requestPermission();
+      if (!granted) toSave = toSave.copyWith(enabled: false);
+    }
+    final saved = await ref.read(remindersProvider.notifier).save(toSave);
+    await service.syncReminder(saved);
     if (!granted && context.mounted) {
       _showPermissionSnack(context);
     }
@@ -56,11 +65,19 @@ class RemindersScreen extends ConsumerWidget {
     Reminder reminder,
     bool enabled,
   ) async {
-    final granted =
-        await ref.read(remindersProvider.notifier).toggle(reminder, enabled);
-    if (!granted && context.mounted) {
-      _showPermissionSnack(context);
+    final service = ref.read(notificationSyncServiceProvider);
+    if (enabled) {
+      final granted = await service.requestPermission();
+      if (!granted) {
+        if (context.mounted) _showPermissionSnack(context);
+        return;
+      }
     }
+    final saved = await ref
+        .read(remindersProvider.notifier)
+        .toggle(reminder, enabled);
+    if (saved == null) return;
+    await service.syncReminder(saved);
   }
 
   Future<void> _delete(
@@ -76,6 +93,23 @@ class RemindersScreen extends ConsumerWidget {
     );
     if (!confirmed) return;
     await ref.read(remindersProvider.notifier).delete(reminder);
+    final id = reminder.id;
+    if (id != null) {
+      await ref.read(notificationSyncServiceProvider).cancelReminder(id);
+    }
+  }
+
+  Future<void> _setQuietHours(
+    BuildContext context,
+    WidgetRef ref,
+    bool enabled,
+  ) async {
+    await ref.read(remindersProvider.notifier).setQuietHours(enabled);
+    final reminders =
+        ref.read(remindersProvider).valueOrNull?.reminders ?? const [];
+    await ref
+        .read(notificationSyncServiceProvider)
+        .syncReminders(reminders, quietHours: enabled);
   }
 
   void _showPermissionSnack(BuildContext context) {
@@ -166,9 +200,8 @@ class RemindersScreen extends ConsumerWidget {
                           ),
                           Switch(
                             value: state.quietHours,
-                            onChanged: (value) => ref
-                                .read(remindersProvider.notifier)
-                                .setQuietHours(value),
+                            onChanged: (value) =>
+                                _setQuietHours(context, ref, value),
                           ),
                         ],
                       ),
@@ -192,8 +225,9 @@ class RemindersScreen extends ConsumerWidget {
                               'уведомления приходят только с этого устройства.',
                               style: theme.textTheme.bodySmall?.copyWith(
                                 height: 1.4,
-                                color: theme.colorScheme.onSurface
-                                    .withValues(alpha: 0.58),
+                                color: theme.colorScheme.onSurface.withValues(
+                                  alpha: 0.58,
+                                ),
                               ),
                             ),
                           ],
@@ -262,9 +296,8 @@ class _ReminderCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final blocked = reminder.enabled &&
-        quietHours &&
-        reminder.isDuringQuietHours;
+    final blocked =
+        reminder.enabled && quietHours && reminder.isDuringQuietHours;
     final color = reminder.enabled && !blocked
         ? AppPalette.primary
         : theme.colorScheme.onSurface.withValues(alpha: 0.4);
@@ -321,10 +354,7 @@ class _ReminderCard extends StatelessWidget {
               ],
             ),
           ),
-          Switch(
-            value: reminder.enabled,
-            onChanged: onToggle,
-          ),
+          Switch(value: reminder.enabled, onChanged: onToggle),
           IconButton(
             onPressed: onDelete,
             icon: Icon(

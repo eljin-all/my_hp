@@ -1,5 +1,5 @@
-import 'package:project_hp/features/ai/domain/services/catalog_retriever.dart';
 import 'package:project_hp/features/catalog/domain/entities/disease.dart';
+import 'package:project_hp/features/catalog/domain/services/catalog_gateway.dart';
 import 'package:project_hp/features/diagnosis_scan/domain/services/icd_code_parser.dart';
 
 /// Резолв диагнозов из текста по каталогу с учётом пола.
@@ -10,7 +10,7 @@ import 'package:project_hp/features/diagnosis_scan/domain/services/icd_code_pars
 class DiagnosisCatalogResolver {
   DiagnosisCatalogResolver(this._catalog);
 
-  final CatalogRetriever _catalog;
+  final CatalogGateway _catalog;
 
   static const _stopWords = {
     'без',
@@ -77,8 +77,10 @@ class DiagnosisCatalogResolver {
         .toList();
     if (usable.isEmpty) return null;
     usable.sort((a, b) {
-      final byPriority = _priority(query, normalizeName(a.name))
-          .compareTo(_priority(query, normalizeName(b.name)));
+      final byPriority = _priority(
+        query,
+        normalizeName(a.name),
+      ).compareTo(_priority(query, normalizeName(b.name)));
       if (byPriority != 0) return byPriority;
       return a.name.length.compareTo(b.name.length);
     });
@@ -104,7 +106,10 @@ class DiagnosisCatalogResolver {
     var covered = 0;
     for (final token in queryTokens) {
       if (candidateTokens.any(
-        (other) => other == token || other.startsWith(token) || token.startsWith(other),
+        (other) =>
+            other == token ||
+            other.startsWith(token) ||
+            token.startsWith(other),
       )) {
         covered++;
       }

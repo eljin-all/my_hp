@@ -1,18 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:project_hp/features/hp/presentation/critical_state_provider.dart';
-import 'package:project_hp/features/emergency/presentation/emergency_provider.dart';
-import 'package:project_hp/features/hp/presentation/health_state_provider.dart';
-import 'package:project_hp/features/hp/presentation/hp_history_provider.dart';
+import 'package:project_hp/core/notifications/notification_providers.dart';
 import 'package:project_hp/core/presentation/widgets/bottom_nav.dart';
 import 'package:project_hp/core/presentation/widgets/glass.dart';
 import 'package:project_hp/features/ai/presentation/ai_assistant_screen.dart';
-import 'package:project_hp/features/home/presentation/home_tab.dart';
-import 'package:project_hp/features/medications/presentation/medications_provider.dart';
-import 'package:project_hp/features/profile/presentation/profile_screen.dart';
-import 'package:project_hp/features/reminders/presentation/reminders_provider.dart';
 import 'package:project_hp/features/catalog/presentation/state_screen.dart';
+import 'package:project_hp/features/emergency/presentation/emergency_provider.dart';
+import 'package:project_hp/features/home/presentation/home_tab.dart';
+import 'package:project_hp/features/hp/presentation/critical_state_provider.dart';
+import 'package:project_hp/features/hp/presentation/health_state_provider.dart';
+import 'package:project_hp/features/hp/presentation/hp_history_provider.dart';
+import 'package:project_hp/features/profile/presentation/profile_screen.dart';
 import 'package:project_hp/features/systems/presentation/systems_list_screen.dart';
 
 class MainScreen extends ConsumerStatefulWidget {
@@ -25,6 +24,14 @@ class MainScreen extends ConsumerStatefulWidget {
 class _MainScreenState extends ConsumerState<MainScreen>
     with WidgetsBindingObserver {
   int _currentIndex = 0;
+  final Set<int> _visitedTabs = {0};
+
+  void _selectTab(int index) {
+    setState(() {
+      _currentIndex = index;
+      _visitedTabs.add(index);
+    });
+  }
 
   @override
   void initState() {
@@ -32,11 +39,16 @@ class _MainScreenState extends ConsumerState<MainScreen>
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _saveHpAndCheck();
-      // Синхронизируем расписание напоминаний при запуске.
-      ref.read(remindersProvider);
-      // И планировщик напоминаний о приёме лекарств.
-      ref.read(medicationsProvider);
+      _syncNotifications();
     });
+  }
+
+  Future<void> _syncNotifications() async {
+    try {
+      await ref.read(notificationSyncServiceProvider).syncAll();
+    } catch (_) {
+      // Не блокируем запуск приложения из-за планировщика уведомлений.
+    }
   }
 
   @override
@@ -49,6 +61,7 @@ class _MainScreenState extends ConsumerState<MainScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _saveHpAndCheck();
+      _syncNotifications();
     }
   }
 
@@ -79,25 +92,32 @@ class _MainScreenState extends ConsumerState<MainScreen>
       _saveHpAndCheck();
     });
 
+    // Вкладки строятся лениво при первом открытии, но затем сохраняют
+    // состояние в IndexedStack.
     final pages = <Widget>[
-      HomeTab(
-        onOpenAi: () => setState(() => _currentIndex = 2),
-        onOpenProfile: () => setState(() => _currentIndex = 4),
-      ),
-      const SystemsListScreen(),
-      const AiAssistantScreen(),
-      const StateScreen(),
-      const ProfileScreen(),
+      _visitedTabs.contains(0)
+          ? HomeTab(
+              onOpenAi: () => _selectTab(2),
+              onOpenProfile: () => _selectTab(4),
+            )
+          : const SizedBox.shrink(),
+      _visitedTabs.contains(1)
+          ? const SystemsListScreen()
+          : const SizedBox.shrink(),
+      _visitedTabs.contains(2)
+          ? const AiAssistantScreen()
+          : const SizedBox.shrink(),
+      _visitedTabs.contains(3) ? const StateScreen() : const SizedBox.shrink(),
+      _visitedTabs.contains(4)
+          ? const ProfileScreen()
+          : const SizedBox.shrink(),
     ];
 
     return GlassScaffold(
-      body: IndexedStack(
-        index: _currentIndex,
-        children: pages,
-      ),
+      body: IndexedStack(index: _currentIndex, children: pages),
       bottomNavigationBar: BottomNav(
         currentIndex: _currentIndex,
-        onTap: (index) => setState(() => _currentIndex = index),
+        onTap: _selectTab,
       ),
     );
   }

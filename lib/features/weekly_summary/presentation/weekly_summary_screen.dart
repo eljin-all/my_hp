@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:project_hp/core/di/providers.dart';
 import 'package:project_hp/core/presentation/widgets/glass.dart';
 import 'package:project_hp/core/theme/app_theme.dart';
 import 'package:project_hp/features/ai/presentation/ai_providers.dart';
@@ -51,7 +52,7 @@ class _WeeklySummaryScreenState extends ConsumerState<WeeklySummaryScreen> {
       hpHistory: hp,
       selectedActivities: health?.selectedActivities ?? const [],
       activityParams: health?.activityParams ?? const {},
-      now: DateTime.now(),
+      now: ref.read(clockProvider).now(),
     );
   }
 
@@ -68,7 +69,10 @@ class _WeeklySummaryScreenState extends ConsumerState<WeeklySummaryScreen> {
       final client = ref.read(aiClientProvider);
       final result = await useCase.execute(input: input, client: client);
       if (!mounted) return;
-      await ref.read(weeklyPlanProvider.notifier).saveSuggestions(result.plan);
+      final planWeek = nextWeekStartOf(input.generatedAt);
+      await ref
+          .read(weeklyPlanProvider(planWeek).notifier)
+          .saveSuggestions(result.plan);
       if (!mounted) return;
       setState(() {
         _loading = false;
@@ -90,7 +94,9 @@ class _WeeklySummaryScreenState extends ConsumerState<WeeklySummaryScreen> {
     if (_busyDays.contains(key)) return;
     setState(() => _busyDays.add(key));
     try {
-      await ref.read(weeklyPlanProvider.notifier).toggleDay(id, dayIndex);
+      await ref
+          .read(weeklyPlanProvider(weekStartOf(item.weekStart)).notifier)
+          .toggleDay(id, dayIndex);
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -108,8 +114,11 @@ class _WeeklySummaryScreenState extends ConsumerState<WeeklySummaryScreen> {
     final diaryAsync = ref.watch(diaryProvider);
     final hpAsync = ref.watch(hpHistoryProvider);
     final health = ref.watch(healthStateProvider).valueOrNull;
-    final planAsync = ref.watch(weeklyPlanProvider);
-    final loadingData = (!diaryAsync.hasValue && diaryAsync.isLoading) ||
+    final now = ref.watch(clockProvider).now();
+    final planWeek = nextWeekStartOf(now);
+    final planAsync = ref.watch(weeklyPlanProvider(planWeek));
+    final loadingData =
+        (!diaryAsync.hasValue && diaryAsync.isLoading) ||
         (!hpAsync.hasValue && hpAsync.isLoading);
 
     return GlassScaffold(
@@ -141,6 +150,8 @@ class _WeeklySummaryScreenState extends ConsumerState<WeeklySummaryScreen> {
                   hp: hpAsync.valueOrNull ?? const [],
                   health: health,
                   planAsync: planAsync,
+                  now: now,
+                  planWeek: planWeek,
                 ),
               ),
             ),
@@ -156,8 +167,9 @@ class _WeeklySummaryScreenState extends ConsumerState<WeeklySummaryScreen> {
     required List<HpRecord> hp,
     required HealthState? health,
     required AsyncValue<List<WeeklyPlanItem>> planAsync,
+    required DateTime now,
+    required DateTime planWeek,
   }) {
-    final now = DateTime.now();
     final input = WeeklySummaryBuilder.build(
       diary: diary,
       hpHistory: hp,
@@ -167,7 +179,6 @@ class _WeeklySummaryScreenState extends ConsumerState<WeeklySummaryScreen> {
     );
     final local = WeeklySummaryComposer.local(input);
     final summary = _aiResult ?? local;
-    final planWeek = nextWeekStartOf(now);
     final planEnd = DateTime(planWeek.year, planWeek.month, planWeek.day + 6);
     final items = planAsync.valueOrNull ?? const <WeeklyPlanItem>[];
 
@@ -248,8 +259,9 @@ class _WeeklySummaryScreenState extends ConsumerState<WeeklySummaryScreen> {
                             highlight,
                             style: theme.textTheme.bodySmall?.copyWith(
                               height: 1.4,
-                              color: theme.colorScheme.onSurface
-                                  .withValues(alpha: 0.75),
+                              color: theme.colorScheme.onSurface.withValues(
+                                alpha: 0.75,
+                              ),
                             ),
                           ),
                         ),
@@ -283,8 +295,9 @@ class _WeeklySummaryScreenState extends ConsumerState<WeeklySummaryScreen> {
                   if (i < input.activities.length - 1)
                     Divider(
                       height: 1,
-                      color:
-                          theme.colorScheme.onSurface.withValues(alpha: 0.08),
+                      color: theme.colorScheme.onSurface.withValues(
+                        alpha: 0.08,
+                      ),
                     ),
                 ],
               ],
@@ -342,7 +355,10 @@ class _WeeklySummaryScreenState extends ConsumerState<WeeklySummaryScreen> {
             tint: AppPalette.danger,
             child: Row(
               children: [
-                const Icon(Icons.error_outline_rounded, color: AppPalette.danger),
+                const Icon(
+                  Icons.error_outline_rounded,
+                  color: AppPalette.danger,
+                ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
@@ -396,20 +412,20 @@ class _StatusNote extends StatelessWidget {
     final theme = Theme.of(context);
     final (IconData icon, Color color, String text) = switch (status) {
       WeeklySummaryAiStatus.used => (
-          Icons.verified_outlined,
-          AppPalette.mint,
-          'Итоги сгенерированы AI по вашим данным; это не медицинское заключение.',
-        ),
+        Icons.verified_outlined,
+        AppPalette.mint,
+        'Итоги сгенерированы AI по вашим данным; это не медицинское заключение.',
+      ),
       WeeklySummaryAiStatus.notConfigured => (
-          Icons.info_outline_rounded,
-          AppPalette.primary,
-          'AI не настроен — показаны локальные итоги и шаблонный план.',
-        ),
+        Icons.info_outline_rounded,
+        AppPalette.primary,
+        'AI не настроен — показаны локальные итоги и шаблонный план.',
+      ),
       WeeklySummaryAiStatus.fallback => (
-          Icons.cloud_off_rounded,
-          AppPalette.amber,
-          'AI недоступен — показаны локальные итоги и шаблонный план.',
-        ),
+        Icons.cloud_off_rounded,
+        AppPalette.amber,
+        'AI недоступен — показаны локальные итоги и шаблонный план.',
+      ),
     };
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -479,10 +495,7 @@ class _ActivityImpactRow extends StatelessWidget {
               ],
             ),
           ),
-          GlassPill(
-            label: '+${impact.weeklyGain} HP',
-            color: AppPalette.mint,
-          ),
+          GlassPill(label: '+${impact.weeklyGain} HP', color: AppPalette.mint),
         ],
       ),
     );
@@ -542,8 +555,9 @@ class _PlanItemCard extends StatelessWidget {
                       'Выполнено $done из 7 · цель ${item.targetDays} дн.'
                       '${reached ? ' · цель выполнена' : ''}',
                       style: theme.textTheme.labelSmall?.copyWith(
-                        color: theme.colorScheme.onSurface
-                            .withValues(alpha: 0.55),
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.55,
+                        ),
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -574,13 +588,15 @@ class _PlanItemCard extends StatelessWidget {
                             shape: BoxShape.circle,
                             color: item.doneOn(i)
                                 ? AppPalette.mint
-                                : theme.colorScheme.onSurface
-                                    .withValues(alpha: 0.07),
+                                : theme.colorScheme.onSurface.withValues(
+                                    alpha: 0.07,
+                                  ),
                             border: Border.all(
                               color: item.doneOn(i)
                                   ? Colors.transparent
-                                  : theme.colorScheme.onSurface
-                                      .withValues(alpha: 0.12),
+                                  : theme.colorScheme.onSurface.withValues(
+                                      alpha: 0.12,
+                                    ),
                             ),
                           ),
                           child: item.doneOn(i)
@@ -590,14 +606,14 @@ class _PlanItemCard extends StatelessWidget {
                                   color: Colors.white,
                                 )
                               : busyDays.contains('${item.id}:$i')
-                                  ? Padding(
-                                      padding: const EdgeInsets.all(10),
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: theme.colorScheme.onSurface,
-                                      ),
-                                    )
-                                  : null,
+                              ? Padding(
+                                  padding: const EdgeInsets.all(10),
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: theme.colorScheme.onSurface,
+                                  ),
+                                )
+                              : null,
                         ),
                       ),
                     ),
@@ -605,8 +621,9 @@ class _PlanItemCard extends StatelessWidget {
                       _weekdays[i],
                       style: theme.textTheme.labelSmall?.copyWith(
                         fontSize: 10,
-                        color: theme.colorScheme.onSurface
-                            .withValues(alpha: 0.45),
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.45,
+                        ),
                         fontWeight: FontWeight.w600,
                       ),
                     ),

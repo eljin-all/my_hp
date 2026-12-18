@@ -11,17 +11,26 @@ class WeeklySummaryBuilder {
     required List<HpRecord> hpHistory,
     required List<Activity> selectedActivities,
     required Map<int, double> activityParams,
-    DateTime? now,
+    required DateTime now,
   }) {
-    final moment = now ?? DateTime.now();
+    final moment = now;
+    final calendarWeekStart = weekStartOf(moment);
+    final calendarWeekEnd = DateTime(
+      calendarWeekStart.year,
+      calendarWeekStart.month,
+      calendarWeekStart.day + 6,
+    );
     final report = TrendAnalytics.build(
       diary: diary,
       hpHistory: hpHistory,
-      days: 7,
-      now: moment,
+      from: calendarWeekStart,
+      to: calendarWeekEnd,
     );
-    final endExclusive =
-        DateTime(report.to.year, report.to.month, report.to.day + 1);
+    final endExclusive = DateTime(
+      report.to.year,
+      report.to.month,
+      report.to.day + 1,
+    );
     final periodDiary = diary
         .where(
           (entry) =>
@@ -29,14 +38,15 @@ class WeeklySummaryBuilder {
               entry.date.isBefore(endExclusive),
         )
         .toList();
-    final periodHp = hpHistory
-        .where(
-          (record) =>
-              !record.time.isBefore(report.from) &&
-              record.time.isBefore(endExclusive),
-        )
-        .toList()
-      ..sort((a, b) => a.time.compareTo(b.time));
+    final periodHp =
+        hpHistory
+            .where(
+              (record) =>
+                  !record.time.isBefore(report.from) &&
+                  record.time.isBefore(endExclusive),
+            )
+            .toList()
+          ..sort((a, b) => a.time.compareTo(b.time));
 
     int? hpChange;
     if (periodHp.length >= 2) {
@@ -50,7 +60,10 @@ class WeeklySummaryBuilder {
         HpService.activityScale(activity).min.toDouble(),
         HpService.activityScale(activity).max.toDouble(),
       );
-      final gain = HpService.calculateActivityEffect(activity, safeParam).round();
+      final gain = HpService.calculateActivityEffect(
+        activity,
+        safeParam,
+      ).round();
       final name = activity.name.toLowerCase().replaceAll('ё', 'е').trim();
       var mentions = 0;
       if (name.isNotEmpty) {

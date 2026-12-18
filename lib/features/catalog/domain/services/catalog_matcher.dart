@@ -1,26 +1,8 @@
-import 'package:project_hp/features/ai/domain/entities/ai_models.dart';
 import 'package:project_hp/features/catalog/domain/entities/activity.dart';
+import 'package:project_hp/features/catalog/domain/entities/catalog_candidates.dart';
 import 'package:project_hp/features/catalog/domain/entities/disease.dart';
 import 'package:project_hp/features/catalog/domain/entities/trauma.dart';
 import 'package:project_hp/features/hp/domain/services/hp_service.dart';
-
-class CatalogCandidates {
-  final List<Disease> diseases;
-  final List<Trauma> traumas;
-  final List<Activity> activities;
-
-  const CatalogCandidates({
-    required this.diseases,
-    required this.traumas,
-    required this.activities,
-  });
-
-  static const empty = CatalogCandidates(
-    diseases: [],
-    traumas: [],
-    activities: [],
-  );
-}
 
 class _PreparedName {
   final String normalized;
@@ -160,23 +142,26 @@ class CatalogMatcher {
       return _scorePrepared(normalizedQuery, queryTokens, _prepareName(name));
     }
 
-    final rankedDiseases = diseases
-        .map((d) => (item: d, score: scoreFor(d.name)))
-        .where((e) => e.score > 0)
-        .toList()
-      ..sort((a, b) => b.score.compareTo(a.score));
+    final rankedDiseases =
+        diseases
+            .map((d) => (item: d, score: scoreFor(d.name)))
+            .where((e) => e.score > 0)
+            .toList()
+          ..sort((a, b) => b.score.compareTo(a.score));
 
-    final rankedTraumas = traumas
-        .map((t) => (item: t, score: scoreFor(t.name)))
-        .where((e) => e.score > 0)
-        .toList()
-      ..sort((a, b) => b.score.compareTo(a.score));
+    final rankedTraumas =
+        traumas
+            .map((t) => (item: t, score: scoreFor(t.name)))
+            .where((e) => e.score > 0)
+            .toList()
+          ..sort((a, b) => b.score.compareTo(a.score));
 
-    final rankedActivities = activities
-        .map((a) => (item: a, score: scoreFor(a.name)))
-        .where((e) => e.score > 0)
-        .toList()
-      ..sort((a, b) => b.score.compareTo(a.score));
+    final rankedActivities =
+        activities
+            .map((a) => (item: a, score: scoreFor(a.name)))
+            .where((e) => e.score > 0)
+            .toList()
+          ..sort((a, b) => b.score.compareTo(a.score));
 
     return CatalogCandidates(
       diseases: rankedDiseases.take(diseaseLimit).map((e) => e.item).toList(),
@@ -212,8 +197,11 @@ class CatalogMatcher {
     Disease? best;
     var bestScore = 0.0;
     for (final disease in diseases) {
-      final score =
-          _scorePrepared(query, queryTokens, _prepareName(disease.name));
+      final score = _scorePrepared(
+        query,
+        queryTokens,
+        _prepareName(disease.name),
+      );
       if (score > bestScore) {
         bestScore = score;
         best = disease;
@@ -228,7 +216,7 @@ class CatalogMatcher {
     return id.replaceFirst(RegExp(r'_[fmFM]$'), '').toUpperCase();
   }
 
-  static List<AiSuggestion> localSuggestions({
+  static List<CatalogLocalSuggestion> localSuggestions({
     required String text,
     required List<Disease> diseases,
     required List<Trauma> traumas,
@@ -241,20 +229,19 @@ class CatalogMatcher {
       activities: activities,
     );
 
-    final suggestions = <AiSuggestion>[];
+    final suggestions = <CatalogLocalSuggestion>[];
     final lower = text.toLowerCase();
 
     for (final activity in candidates.activities.take(3)) {
       final param = _activityFrequency(lower, activity.name);
       suggestions.add(
-        AiSuggestion(
-          type: AiSuggestionType.activity,
+        CatalogLocalSuggestion(
+          type: CatalogLocalSuggestionType.activity,
           id: activity.id.toString(),
           name: activity.name,
           param: param,
           confidence: 0.55,
           reason: 'Найдено по словам в вашей записи',
-          isLocal: true,
           hpEffect: HpService.calculateActivityEffect(activity, param).round(),
         ),
       );
@@ -263,14 +250,13 @@ class CatalogMatcher {
     for (final trauma in candidates.traumas.take(2)) {
       final param = trauma.scaleType == 0 ? 1.0 : 3.0;
       suggestions.add(
-        AiSuggestion(
-          type: AiSuggestionType.trauma,
+        CatalogLocalSuggestion(
+          type: CatalogLocalSuggestionType.trauma,
           id: trauma.id.toString(),
           name: trauma.name,
           param: param,
           confidence: 0.5,
           reason: 'Похоже на симптом из справочника',
-          isLocal: true,
           hpEffect: -HpService.calculateTraumaEffect(trauma, param).round(),
         ),
       );
@@ -279,14 +265,13 @@ class CatalogMatcher {
     if (lower.contains('диагноз') || lower.contains('диагностировали')) {
       for (final disease in candidates.diseases.take(2)) {
         suggestions.add(
-          AiSuggestion(
-            type: AiSuggestionType.disease,
+          CatalogLocalSuggestion(
+            type: CatalogLocalSuggestionType.disease,
             id: disease.id,
             name: disease.name,
             param: 1,
             confidence: 0.4,
             reason: 'Совпадение с названием болезни. Проверьте вручную',
-            isLocal: true,
             hpEffect: -HpService.calculateDiseaseEffect(disease, 1).round(),
           ),
         );

@@ -7,7 +7,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:project_hp/features/ai/domain/entities/ai_client.dart';
 import 'package:project_hp/features/ai/domain/entities/ai_exception.dart';
-import 'package:project_hp/features/ai/domain/services/catalog_retriever.dart';
+import 'package:project_hp/features/catalog/domain/services/catalog_retriever.dart';
 import 'package:project_hp/features/catalog/data/catalog_database.dart';
 import 'package:project_hp/features/catalog/data/catalog_repository.dart';
 import 'package:project_hp/features/diagnosis_scan/domain/entities/diagnosis_analysis.dart';

@@ -8,11 +8,29 @@ class TrendAnalytics {
     required List<HpRecord> hpHistory,
     int days = 7,
     DateTime? now,
+    DateTime? from,
+    DateTime? to,
   }) {
-    final period = days.clamp(1, 365).toInt();
-    final anchor = _dayOnly(now ?? DateTime.now());
-    final from = _addDays(anchor, -(period - 1));
-    final prevTo = _addDays(from, -1);
+    late final DateTime rangeFrom;
+    late final DateTime rangeTo;
+    if (from != null && to != null) {
+      rangeFrom = _dayOnly(from);
+      final rawTo = _dayOnly(to);
+      rangeTo = rawTo.isBefore(rangeFrom) ? rangeFrom : rawTo;
+    } else {
+      final periodDays = days.clamp(1, 365).toInt();
+      final anchor = _dayOnly(now ?? DateTime.now());
+      rangeFrom = _addDays(anchor, -(periodDays - 1));
+      rangeTo = anchor;
+    }
+    final period =
+        DateTime.utc(rangeTo.year, rangeTo.month, rangeTo.day)
+            .difference(
+              DateTime.utc(rangeFrom.year, rangeFrom.month, rangeFrom.day),
+            )
+            .inDays +
+        1;
+    final prevTo = _addDays(rangeFrom, -1);
     final prevFrom = _addDays(prevTo, -(period - 1));
 
     final diaryByDay = <DateTime, List<DiaryEntry>>{};
@@ -24,15 +42,11 @@ class TrendAnalytics {
     final dailyEnergy = <DateTime, double>{};
     final dailySleep = <DateTime, double>{};
     for (final item in diaryByDay.entries) {
-      dailyMood[item.key] = _average(
-        item.value.map((e) => e.mood.toDouble()),
-      )!;
+      dailyMood[item.key] = _average(item.value.map((e) => e.mood.toDouble()))!;
       dailyEnergy[item.key] = _average(
         item.value.map((e) => e.energy.toDouble()),
       )!;
-      dailySleep[item.key] = _average(
-        item.value.map((e) => e.sleepHours),
-      )!;
+      dailySleep[item.key] = _average(item.value.map((e) => e.sleepHours))!;
     }
 
     final lastHpByDay = <DateTime, int>{};
@@ -45,7 +59,7 @@ class TrendAnalytics {
     List<double?> seriesFor(Map<DateTime, num>? byDay) {
       return [
         for (var i = 0; i < period; i++)
-          byDay?[_addDays(from, i)]?.toDouble(),
+          byDay?[_addDays(rangeFrom, i)]?.toDouble(),
       ];
     }
 
@@ -55,9 +69,7 @@ class TrendAnalytics {
       DateTime end,
     ) {
       final values = <double>[];
-      for (var day = start;
-          !day.isAfter(end);
-          day = _addDays(day, 1)) {
+      for (var day = start; !day.isAfter(end); day = _addDays(day, 1)) {
         final value = byDay[day];
         if (value != null) values.add(value);
       }
@@ -68,17 +80,21 @@ class TrendAnalytics {
       for (final item in lastHpByDay.entries) item.key: item.value.toDouble(),
     };
 
-    final endOfAnchor = _addDays(anchor, 1);
+    final endExclusive = _addDays(rangeTo, 1);
     final diaryCount = diary
-        .where((e) => !e.date.isBefore(from) && e.date.isBefore(endOfAnchor))
+        .where(
+          (e) => !e.date.isBefore(rangeFrom) && e.date.isBefore(endExclusive),
+        )
         .length;
     final hpCount = hpHistory
-        .where((r) => !r.time.isBefore(from) && r.time.isBefore(endOfAnchor))
+        .where(
+          (r) => !r.time.isBefore(rangeFrom) && r.time.isBefore(endExclusive),
+        )
         .length;
 
     final insights = _buildInsights(
-      from: from,
-      to: anchor,
+      from: rangeFrom,
+      to: rangeTo,
       dailyMood: dailyMood,
       dailyEnergy: dailyEnergy,
       dailySleep: dailySleep,
@@ -87,26 +103,26 @@ class TrendAnalytics {
 
     return TrendReport(
       days: period,
-      from: from,
-      to: anchor,
+      from: rangeFrom,
+      to: rangeTo,
       mood: TrendSeries(
         values: seriesFor(dailyMood),
-        average: averageInRange(dailyMood, from, anchor),
+        average: averageInRange(dailyMood, rangeFrom, rangeTo),
         previousAverage: averageInRange(dailyMood, prevFrom, prevTo),
       ),
       energy: TrendSeries(
         values: seriesFor(dailyEnergy),
-        average: averageInRange(dailyEnergy, from, anchor),
+        average: averageInRange(dailyEnergy, rangeFrom, rangeTo),
         previousAverage: averageInRange(dailyEnergy, prevFrom, prevTo),
       ),
       sleep: TrendSeries(
         values: seriesFor(dailySleep),
-        average: averageInRange(dailySleep, from, anchor),
+        average: averageInRange(dailySleep, rangeFrom, rangeTo),
         previousAverage: averageInRange(dailySleep, prevFrom, prevTo),
       ),
       hp: TrendSeries(
         values: seriesFor(hpDailyDouble),
-        average: averageInRange(hpDailyDouble, from, anchor),
+        average: averageInRange(hpDailyDouble, rangeFrom, rangeTo),
         previousAverage: averageInRange(hpDailyDouble, prevFrom, prevTo),
       ),
       diaryEntriesCount: diaryCount,
@@ -163,9 +179,9 @@ class TrendAnalytics {
             title: 'Сон и энергия',
             text: diff > 0
                 ? 'При сне от 7 ч энергия в среднем выше на '
-                    '${_format(diff)} из 5.'
+                      '${_format(diff)} из 5.'
                 : 'При сне меньше 7 ч энергия в среднем выше на '
-                    '${_format(-diff)} из 5.',
+                      '${_format(-diff)} из 5.',
             type: diff > 0
                 ? TrendInsightType.positive
                 : TrendInsightType.attention,
@@ -182,9 +198,9 @@ class TrendAnalytics {
             title: 'Сон и HP',
             text: diff > 0
                 ? 'В дни со сном от 7 ч HP в среднем выше на '
-                    '${diff.round()} ед.'
+                      '${diff.round()} ед.'
                 : 'В дни со сном меньше 7 ч HP в среднем выше на '
-                    '${(-diff).round()} ед.',
+                      '${(-diff).round()} ед.',
             type: diff > 0
                 ? TrendInsightType.positive
                 : TrendInsightType.attention,
@@ -201,9 +217,9 @@ class TrendAnalytics {
             title: 'Энергия и настроение',
             text: diff > 0
                 ? 'В дни с энергией 4+/5 настроение в среднем выше на '
-                    '${_format(diff)} из 5.'
+                      '${_format(diff)} из 5.'
                 : 'В дни с энергией ниже 4/5 настроение в среднем выше на '
-                    '${_format(-diff)} из 5.',
+                      '${_format(-diff)} из 5.',
             type: diff > 0
                 ? TrendInsightType.positive
                 : TrendInsightType.attention,

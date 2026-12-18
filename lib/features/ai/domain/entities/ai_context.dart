@@ -1,4 +1,5 @@
-import 'package:project_hp/features/catalog/domain/services/catalog_matcher.dart';
+import 'package:project_hp/core/utils/time_format.dart';
+import 'package:project_hp/features/catalog/domain/entities/catalog_candidates.dart';
 import 'package:project_hp/features/diary/domain/entities/diary_entry.dart';
 
 class AiUserContext {
@@ -34,11 +35,7 @@ class AiMedicationCourse {
     required this.times,
   });
 
-  static String timeLabel(int minutes) {
-    final hour = (minutes ~/ 60).clamp(0, 23).toString().padLeft(2, '0');
-    final minute = (minutes % 60).clamp(0, 59).toString().padLeft(2, '0');
-    return '$hour:$minute';
-  }
+  static String timeLabel(int minutes) => formatMinutesOfDay(minutes);
 
   List<String> get timeLabels =>
       times.map(timeLabel).toList(growable: false);
