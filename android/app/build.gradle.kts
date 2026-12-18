@@ -22,17 +22,16 @@ android {
         versionCode = flutter.versionCode
         versionName = flutter.versionName
         ndk {
-            // Не даём плагинам (например, OCR) докладывать в APK лишние ABI,
-            // для которых нет Flutter-движка и libapp.so.
-            abiFilters += listOf("arm64-v8a", "x86_64")
+            // Сборка только под arm64-v8a (телефоны и ARM64-эмулятор).
+            abiFilters += listOf("arm64-v8a")
         }
     }
 
     packaging {
         jniLibs {
-            // Плагин OCR кладёт свои .so для всех ABI; armeabi-v7a в сборке
-            // не используется (нет libflutter/libapp), поэтому вырезаем его.
-            excludes += "lib/armeabi-v7a/**"
+            // Плагин OCR кладёт свои .so для всех ABI; x86_64 и armeabi-v7a
+            // в сборке не используются (нет libflutter/libapp), вырезаем их.
+            excludes += listOf("lib/armeabi-v7a/**", "lib/x86_64/**")
         }
     }
 
